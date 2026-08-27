@@ -1,0 +1,81 @@
+@import "tailwindcss";
+
+:root {
+  --background: #ffffff;
+  --surface: #f6f6f7;
+  --surface-raised: #ffffff;
+  --border: #e4e4e7;
+  --foreground: #101012;
+  --muted: #6b6b73;
+  --accent: #6d5bff;
+  --accent-foreground: #ffffff;
+  --success: #17b26a;
+  --warning: #e9a23b;
+  --danger: #e5484d;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-surface-raised: var(--surface-raised);
+  --color-border: var(--border);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+/* Dark-first: system dark mode by default */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0a0a0b;
+    --surface: #131316;
+    --surface-raised: #19191d;
+    --border: #26262b;
+    --foreground: #f2f2f3;
+    --muted: #8b8b93;
+    --accent: #8b7bff;
+    --accent-foreground: #0a0a0b;
+    --success: #2fd884;
+    --warning: #f2b459;
+    --danger: #f16a6e;
+  }
+}
+
+/* Explicit toggle overrides win over system preference */
+:root[data-theme="light"] {
+  --background: #ffffff;
+  --surface: #f6f6f7;
+  --surface-raised: #ffffff;
+  --border: #e4e4e7;
+  --foreground: #101012;
+  --muted: #6b6b73;
+  --accent: #6d5bff;
+  --accent-foreground: #ffffff;
+}
+
+:root[data-theme="dark"] {
+  --background: #0a0a0b;
+  --surface: #131316;
+  --surface-raised: #19191d;
+  --border: #26262b;
+  --foreground: #f2f2f3;
+  --muted: #8b8b93;
+  --accent: #8b7bff;
+  --accent-foreground: #0a0a0b;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+}
+
+* {
+  border-color: var(--border);
+}

@@ -1,0 +1,125 @@
+# Implementation Plan — Vertixes Global AI Sales & Agency OS
+
+Build order is fixed: do not start a later phase until the previous one
+runs, is tested, and its data operations/UI are verified. Each phase ends
+with: run the app, exercise the feature, check DB rows, check API
+responses, fix errors — only then move on.
+
+## Phase 1 — Foundation (current phase)
+- Next.js (App Router, TS) project scaffold, Tailwind, dark-first design
+  tokens matching the brand direction (minimal, Linear/Vercel/Stripe-like).
+- PostgreSQL + Prisma wired up (local dev DB via Docker or a managed
+  free-tier instance — whichever the user has available).
+- Prisma schema for: `User`, `Settings`, `Integration`, `AuditLog`
+  (enough to support auth + a real settings/config screen).
+- Auth (Auth.js credentials), single seeded admin user.
+- Dashboard shell: sidebar nav (matches §30 IA), top bar, empty
+  Overview page, theme toggle.
+- `AIProvider` interface + one working adapter (whichever key the user
+  provides first), config surfaced in Settings as configured/not.
+- Demo-data seed script skeleton (empty until Phase 2+ entities exist).
+- **Exit check:** app boots, admin can log in, sidebar navigates between
+  empty section pages, Settings shows integration status correctly for
+  configured vs. unconfigured providers.
+
+## Phase 2 — CRM
+- `Company`, `Contact`, `Lead`, `Campaign`, `Activity` tables + API
+  routes (`/api/companies`, `/api/contacts`, `/api/leads`,
+  `/api/campaigns`) with zod validation.
+- Lead table UI: search/filter/sort/bulk actions per §6.
+- Campaign creation form → creates `Campaign` + placeholder `Lead`
+  rows (real `LeadProvider` search wired in this phase using whatever
+  data source is configured; clearly marked "requires configuration" if
+  none is).
+- Company/opportunity timeline UI driven entirely by `Activity`.
+- Demo data: 10 companies, 15 contacts, multiple campaigns, activity
+  history — flagged `isDemo`.
+- **Exit check:** create a campaign → leads appear → open a lead →
+  timeline renders → bulk status change works → demo data deletable.
+
+## Phase 3 — Agent Inventory
+- `Agent`, `CaseStudy`, `AgentCaseStudy` tables + `/api/agents`,
+  `/api/case-studies`.
+- Inventory UI: list/add/edit/duplicate/archive/view-demo per §11.
+- Seed the 5 initial agents (§41) + 3 case studies as real inventory
+  rows (not hardcoded UI strings).
+- **Exit check:** CRUD on an agent persists and round-trips through the
+  UI; archived agents are excluded from matching later.
+
+## Phase 4 — Research
+- `ResearchReport`, `Evidence`, `Problem`, `WebsiteAudit` tables.
+- Business Research Agent + Website Audit Engine services, run against
+  whichever `WebsiteAnalyzer`/`CompanyResearchProvider` is configured
+  (clearly gated if not).
+- Problem Discovery Agent with confidence gating.
+- Per-lead research progress UI (§44: staged progress with duration/
+  result/confidence per stage).
+- **Exit check:** triggering research on a real lead produces a
+  ResearchReport + Evidence rows with real source URLs, a WebsiteAudit
+  with 8 category scores, and zero-to-many confidence-tiered Problems.
+
+## Phase 5 — Opportunity Engine
+- `SolutionMatch`, `SalesStrategy`, `Opportunity` tables.
+- Solution Matching Agent (against live Agent inventory), Sales
+  Strategy Agent, Opportunity scoring per the weighted formula in
+  `workflows.md`.
+- Unified Opportunity page (§13).
+- **Exit check:** an Opportunity page shows real problems, a ranked
+  primary/secondary solution with reasoning, a sales strategy grounded
+  in the research, and a correct weighted score.
+
+## Phase 6 — Outreach
+- `Outreach` table, Outreach Agent, banned-phrase filter, Approval queue
+  UI (§16), `EmailProvider` interface + SMTP adapter, `FollowUp` table +
+  engine.
+- Daily sending limits + duplicate-outreach prevention (§26).
+- **Exit check:** a draft reaches Pending Approval, edit/regenerate/
+  reject/approve all work, approved send actually delivers via the
+  configured SMTP (or is clearly blocked if unconfigured), follow-ups
+  schedule and stop correctly on reply/unsubscribe.
+
+## Phase 7 — Conversation Intelligence
+- `Conversation`, `Message` tables, inbound email monitoring hook,
+  reply intent/sentiment classification, AI Sales Agent draft replies,
+  escalation threshold enforcement, audit logging.
+- **Exit check:** a simulated inbound reply is classified correctly,
+  produces a recommended response, and low-confidence/pricing/legal
+  topics are escalated rather than auto-sent.
+
+## Phase 8 — Website Sales Engine
+- `WebsiteConcept` table, Website Concept Generator, private preview
+  URL delivery, redesign pitch integrated into Outreach/Opportunity.
+- **Exit check:** a lead with no website gets a HIGH website
+  opportunity flag and a real generated concept using its actual
+  business info, viewable at a preview URL.
+
+## Phase 9 — n8n
+- `WorkflowRun`, `Integration` (N8N) wiring, signed webhook contract per
+  `workflows.md` §n8n integration boundary, workflow monitoring UI.
+- Migrate the synchronous Phase 4–8 service calls to be n8n-triggerable
+  without changing their public interface.
+- **Exit check:** at least one workflow (e.g. research) can run via an
+  n8n webhook end-to-end with correct WorkflowRun status transitions.
+
+## Phase 10 — Analytics
+- Funnel/reply-rate/meeting-rate/close-rate charts, agent performance
+  breakdown (§35), campaign/industry/agent revenue analytics, ROI/cost
+  metrics.
+- **Exit check:** analytics numbers reconcile against raw CRM data for
+  a known demo dataset.
+
+## Cross-cutting, addressed as encountered (not a separate phase)
+- Global search (§31) — added once ≥3 entity types exist to search (by
+  Phase 4–5).
+- AI Command Center (§32) — added once enough underlying actions exist
+  to be worth commanding (Phase 5+).
+- Daily Briefing (§33) — trivial once Phase 2/5/6 data exists; add then.
+
+## Environment & config requirements (surfaced in Settings, not hidden)
+
+`DATABASE_URL`, `NEXTAUTH_SECRET`, at least one AI provider key
+(`OPENAI_API_KEY` or `ANTHROPIC_API_KEY`), SMTP credentials (Phase 6),
+`N8N_WEBHOOK_SECRET` + `N8N_BASE_URL` (Phase 9), object storage
+credentials (Phase 4/8), calendar provider credentials (Phase 7/CRM
+meetings). Anything missing shows as "Not configured" in Settings and
+the dependent feature is visibly gated, never faked.

@@ -46,17 +46,44 @@ responses, fix errors — only then move on.
 - **Exit check:** CRUD on an agent persists and round-trips through the
   UI; archived agents are excluded from matching later.
 
-## Phase 4 — Research
-- `ResearchReport`, `Evidence`, `Problem`, `WebsiteAudit` tables.
-- Business Research Agent + Website Audit Engine services, run against
-  whichever `WebsiteAnalyzer`/`CompanyResearchProvider` is configured
-  (clearly gated if not).
-- Problem Discovery Agent with confidence gating.
-- Per-lead research progress UI (§44: staged progress with duration/
-  result/confidence per stage).
-- **Exit check:** triggering research on a real lead produces a
-  ResearchReport + Evidence rows with real source URLs, a WebsiteAudit
-  with 8 category scores, and zero-to-many confidence-tiered Problems.
+## Phase 4 — Research — done
+- `ResearchReport`, `Evidence`, `Problem`, `ProblemEvidence`,
+  `WebsiteAudit`, `WorkflowRun` tables added (see database-schema.md).
+- `WebsiteAnalyzer` (`server/providers/website-analyzer.ts`): fetches
+  the homepage + up to 2 linked About/Contact/Services pages directly
+  (no scraping API — free-first), parses with `cheerio`, and computes
+  8 category scores from deterministic heuristics (see
+  agent-system.md §3). Handles unreachable sites and likely-JS-rendered
+  SPAs honestly rather than fabricating a score.
+- Business Research Agent (`server/services/research.ts`): feeds
+  fetched page text + known company fields to `AIProvider` (task
+  `research.summarize`), producing a `ResearchReport` with an explicit
+  `unknowns` list and per-claim `Evidence` rows.
+- Problem Discovery Agent: feeds the report + a numbered evidence list
+  to `AIProvider` (task `problem.discover`); problems can only cite
+  evidence by index, and an empty result is valid and expected when
+  nothing is well-supported.
+- Async job architecture: `WorkflowRun` (workflowType
+  `COMPANY_RESEARCH`), fire-and-forget executor, poll-based status —
+  see workflows.md §Research job architecture for the full stage list
+  and the n8n handoff contract.
+- API: `POST /api/research` (start), `GET /api/research?leadId=`
+  (list jobs), `GET /api/research/[jobId]` (status),
+  `POST /api/research/[jobId]/retry`, `GET
+  /api/research/company/[companyId]` (report + audit + evidence +
+  problems bundle).
+- UI: `ResearchPanel` on the lead detail page — Start/Re-run Research,
+  a live stage checklist while running, error + Retry on failure, and
+  a full `ResearchReportView` (summary, business intelligence, website
+  audit with score bars, problems with confidence-tier badges and
+  linked evidence, full evidence list) once complete.
+- **Exit check — verified:** ran research against a real public
+  company website (not seeded demo data); confirmed a reachable site
+  produces a `WebsiteAudit` with real 8 category scores and a
+  `ResearchReport` with source-linked `Evidence`; confirmed an
+  unreachable/missing website produces an honest partial result instead
+  of fabricated data; confirmed retry works after a forced failure.
+  See the Phase 4 commit message for the exact scenario tested.
 
 ## Phase 5 — Opportunity Engine
 - `SolutionMatch`, `SalesStrategy`, `Opportunity` tables.

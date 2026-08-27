@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getLead } from "@/server/services/leads";
 import { StatusChanger } from "./status-changer";
+import { ResearchPanel } from "./research-panel";
 
 function formatActivityType(type: string) {
   return type.replaceAll("_", " ").toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
@@ -19,7 +20,7 @@ export default async function LeadDetailPage({
   const { company } = lead;
 
   return (
-    <div className="flex flex-col gap-6 p-8 max-w-4xl">
+    <div className="flex flex-col gap-6 p-8 max-w-4xl mx-auto">
       <div>
         <Link href="/leads" className="text-sm text-muted hover:text-foreground">
           ← Leads
@@ -49,6 +50,8 @@ export default async function LeadDetailPage({
           <div className="text-lg font-semibold mt-1">{lead.aiOpportunityScore ?? "—"}</div>
         </div>
       </div>
+
+      <ResearchPanel leadId={lead.id} companyId={company.id} />
 
       <div className="rounded-lg border border-border p-4">
         <h2 className="text-sm font-medium mb-3">Contacts</h2>

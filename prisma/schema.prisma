@@ -102,9 +102,13 @@ model Company {
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
-  contacts   Contact[]
-  leads      Lead[]
-  activities Activity[]
+  contacts        Contact[]
+  leads           Lead[]
+  activities      Activity[]
+  researchReports ResearchReport[]
+  websiteAudits   WebsiteAudit[]
+  problems        Problem[]
+  workflowRuns    WorkflowRun[]
 
   @@index([isDemo])
 }
@@ -184,7 +188,8 @@ model Lead {
   createdAt          DateTime       @default(now())
   updatedAt          DateTime       @updatedAt
 
-  activities Activity[]
+  activities   Activity[]
+  workflowRuns WorkflowRun[]
 
   @@unique([companyId, campaignId])
   @@index([status])
@@ -196,7 +201,9 @@ enum ActivityType {
   LEAD_DISCOVERED
   LEAD_ADDED
   STATUS_CHANGED
+  RESEARCH_STARTED
   RESEARCH_COMPLETED
+  RESEARCH_FAILED
   OPPORTUNITY_IDENTIFIED
   OUTREACH_SENT
   REPLY_RECEIVED
@@ -217,6 +224,163 @@ model Activity {
 
   @@index([companyId, createdAt])
   @@index([leadId, createdAt])
+}
+
+// ---------------------------------------------------------------------
+// Research (Phase 4)
+// ---------------------------------------------------------------------
+
+enum WorkflowType {
+  COMPANY_RESEARCH
+}
+
+enum WorkflowStatus {
+  QUEUED
+  RUNNING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+// Generic async-job tracking, deliberately shaped so n8n can become the
+// executor later without changing this table: today an in-process
+// executor creates/updates these rows directly; later, n8n would create
+// the row via the same API, do the work, and call back to update it.
+// PostgreSQL stays the source of truth either way.
+model WorkflowRun {
+  id             String         @id @default(cuid())
+  workflowType   WorkflowType
+  companyId      String
+  company        Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  leadId         String?
+  lead           Lead?          @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  status         WorkflowStatus @default(QUEUED)
+  currentStage   String?
+  progress       Int            @default(0)
+  n8nExecutionId String?
+  startedAt      DateTime?
+  finishedAt     DateTime?
+  errorMessage   String?
+  retryCount     Int            @default(0)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@index([companyId, createdAt])
+  @@index([leadId, createdAt])
+  @@index([status])
+}
+
+model ResearchReport {
+  id                      String   @id @default(cuid())
+  companyId               String
+  company                 Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  workflowRunId           String?  @unique
+  summary                 String?
+  businessModel           String?
+  services                String?
+  targetCustomers         String?
+  industryNotes           String?
+  observedProcesses       Json?
+  technology              Json?
+  customerExperience      String?
+  automationOpportunities Json?
+  unknowns                String[]
+  researchConfidence      Int?
+  createdAt               DateTime @default(now())
+
+  evidence     Evidence[]
+  problems     Problem[]
+  websiteAudit WebsiteAudit?
+
+  @@index([companyId, createdAt])
+}
+
+model WebsiteAudit {
+  id                      String          @id @default(cuid())
+  companyId               String
+  company                 Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  researchReportId        String?         @unique
+  researchReport          ResearchReport? @relation(fields: [researchReportId], references: [id], onDelete: Cascade)
+  overallScore            Int?
+  designScore             Int?
+  uxScore                 Int?
+  mobileScore             Int?
+  performanceScore        Int?
+  conversionScore         Int?
+  contentScore            Int?
+  trustScore              Int?
+  technicalScore          Int?
+  topProblems             Json?
+  recommendedImprovements Json?
+  reasoning               String?
+  methodologyNote         String?
+  createdAt               DateTime        @default(now())
+
+  evidence Evidence[]
+
+  @@index([companyId, createdAt])
+}
+
+enum EvidenceSourceType {
+  WEBSITE_PAGE
+  PUBLIC_PROFILE
+  SEARCH_RESULT
+  MANUAL
+}
+
+// Every non-obvious claim in a ResearchReport, WebsiteAudit, or Problem
+// should trace back to one of these — this is how the system shows
+// "why" it reached a conclusion instead of just asserting it.
+model Evidence {
+  id               String              @id @default(cuid())
+  researchReportId String?
+  researchReport   ResearchReport?     @relation(fields: [researchReportId], references: [id], onDelete: Cascade)
+  websiteAuditId   String?
+  websiteAudit     WebsiteAudit?       @relation(fields: [websiteAuditId], references: [id], onDelete: Cascade)
+  statement        String
+  sourceUrl        String?
+  sourceType       EvidenceSourceType
+  confidence       Int
+  capturedAt       DateTime            @default(now())
+
+  problems ProblemEvidence[]
+
+  @@index([researchReportId])
+  @@index([websiteAuditId])
+}
+
+enum ProblemConfidenceTier {
+  CONFIRMED_OBSERVATION
+  STRONG_INFERENCE
+  WEAK_INFERENCE
+}
+
+model Problem {
+  id               String                @id @default(cuid())
+  companyId        String
+  company          Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  researchReportId String
+  researchReport   ResearchReport        @relation(fields: [researchReportId], references: [id], onDelete: Cascade)
+  statement        String
+  whyItMatters     String?
+  potentialImpact  String?
+  confidence       Int
+  confidenceTier   ProblemConfidenceTier
+  createdAt        DateTime              @default(now())
+
+  evidence ProblemEvidence[]
+
+  @@index([companyId, createdAt])
+  @@index([researchReportId])
+}
+
+model ProblemEvidence {
+  problemId  String
+  problem    Problem  @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  evidenceId String
+  evidence   Evidence @relation(fields: [evidenceId], references: [id], onDelete: Cascade)
+
+  @@id([problemId, evidenceId])
 }
 
 // ---------------------------------------------------------------------

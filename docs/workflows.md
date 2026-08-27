@@ -81,6 +81,54 @@ comparable across re-weightings):
 Tiers: `LOW` (0–39), `MEDIUM` (40–64), `HIGH` (65–84), `VERY HIGH`
 (85–100) — thresholds also editable in Settings.
 
+## Research job architecture — implemented (Phase 4)
+
+`WorkflowRun` (workflowType `COMPANY_RESEARCH`) is the first concrete
+use of the generic job-tracking model: `QUEUED → RUNNING → COMPLETED |
+FAILED | CANCELLED`, with `currentStage` (a short human-readable
+string) and `progress` (0–100) updated as the pipeline advances:
+
+```
+QUEUED (0)
+→ RUNNING "Fetching website" (10)
+→ RUNNING "Website analyzed" (30)
+→ RUNNING "Business information collected" (45)
+→ RUNNING "AI analysis" (65)
+→ RUNNING "Evidence collected" (78)
+→ RUNNING "Identifying problems" (90)
+→ COMPLETED "Research complete" (100)
+```
+
+Today, `POST /api/research` creates the `WorkflowRun` row and kicks off
+`runResearchPipeline()` **detached** (not awaited) in the same Node
+process — the API responds immediately (202) with the job so the
+frontend can poll `GET /api/research/[jobId]` rather than blocking.
+This is intentionally the same contract n8n will use later: create the
+job row → do the work → update the row → (later) call back. Swapping
+the in-process executor for an n8n workflow means n8n calls
+`POST /api/research` the same way, and the app's own executor is
+replaced by n8n polling/pushing status into the same `WorkflowRun`
+fields — no schema or API-shape change required.
+
+**Future n8n contract (not yet wired — Phase 9):**
+- **Input:** research job ID, company ID, website/domain, research
+  configuration (currently just "run the default pipeline"; a future
+  config object could add search depth, page limits, or a per-job AI
+  provider override).
+- **Output:** job status/progress updates via
+  `PATCH`-shaped updates to the same fields this doc lists above, plus
+  the final `ResearchReport` / `Evidence` / `Problem` rows written
+  directly to Postgres — n8n never becomes the source of truth for
+  business data, only the executor.
+
+**Failure handling:** each pipeline stage that writes data (website
+audit, research report + evidence) commits as it completes, so a later
+failure (e.g. the problem-discovery AI call erroring) leaves the
+already-saved research visible rather than discarding it — the job is
+marked `FAILED` with a real `errorMessage`, and `POST
+/api/research/[jobId]/retry` creates a fresh job (with `retryCount`
+incremented) rather than mutating the failed one, preserving history.
+
 ## n8n integration boundary
 
 n8n owns *scheduling and external-service orchestration* for:

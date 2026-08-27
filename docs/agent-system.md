@@ -35,31 +35,47 @@ standalone microservice. They run as steps inside a `WorkflowRun` (see
 `workflows.md`), invoked either from the app directly or triggered via
 n8n for long-running/background execution.
 
-### 1. Business Research Agent
-Input: Company + fetched public pages (website, About, etc., via
-`WebsiteAnalyzer`/`CompanyResearchProvider`).
+### 1. Business Research Agent — implemented (Phase 4)
+Input: Company + fetched public pages (homepage plus up to 2 linked
+About/Contact/Services pages, fetched directly by
+`server/providers/website-analyzer.ts` — no scraping API).
 Output: `ResearchReport` (summary, business model, services, target
-customers, observed processes, technology, customer experience) +
-`researchConfidence` (0–100) + `Evidence` rows for every non-obvious
-claim.
-Hard rule: every field must cite what was actually fetched. If a page
-wasn't reachable, the report says so rather than guessing.
+customers, industry notes, observed processes, technology, customer
+experience, automation opportunities) + `researchConfidence` (0–100) +
+`Evidence` rows for every claim, each with a real `sourceUrl`.
+Hard rule (enforced in the prompt and by the `unknowns` field on the
+schema): every field must cite what was actually fetched; anything not
+determinable goes in `unknowns` rather than being guessed. If no
+website exists or it's unreachable, the report says so explicitly.
+Runs via the free-first `AIProvider` (`getAIProvider()` — Ollama first,
+paid providers only if explicitly configured).
 
-### 2. Problem Discovery Agent
-Input: `ResearchReport` + `WebsiteAudit`.
-Output: one or more `Problem` rows, each with statement, evidence,
-whyItMatters, potentialImpact, confidence, and a `confidenceTier` of
-`CONFIRMED` / `STRONG_INFERENCE` / `WEAK_INFERENCE`.
-Hard rule: **never invent a problem to justify a sale.** If no problem
-clears a minimum confidence floor (configurable in Settings), the agent
-returns zero problems rather than a weak filler one.
+### 2. Problem Discovery Agent — implemented (Phase 4)
+Input: `ResearchReport` + the full numbered `Evidence` list collected
+during research (the AI can only cite evidence by index — it cannot
+introduce evidence that wasn't actually collected).
+Output: zero or more `Problem` rows, each with statement, whyItMatters,
+potentialImpact, confidence, and a `confidenceTier` of
+`CONFIRMED_OBSERVATION` / `STRONG_INFERENCE` / `WEAK_INFERENCE`, linked
+to the specific `Evidence` rows that support it via `ProblemEvidence`.
+Hard rule: **never invent a problem to justify a sale.** The prompt
+instructs an empty `problems` array when no problem is well-supported,
+and this has been observed in practice (see implementation-plan.md
+Phase 4 verification notes).
 
-### 3. Website Audit Engine
-Input: rendered/fetched website (via `WebsiteAnalyzer` provider —
-Lighthouse-style metrics + AI visual/UX read where a screenshot is
-available).
-Output: `WebsiteAudit` with 8 category scores + overall score + ranked
-top problems + recommended improvements, each with stated reasoning.
+### 3. Website Audit Engine — implemented (Phase 4)
+Input: statically-fetched HTML of the homepage + up to 2 linked pages
+(`analyzeWebsite()` in `website-analyzer.ts`) — **not** a headless
+browser or Lighthouse; this is a deliberate free-first, no-extra-deps
+choice.
+Output: `WebsiteAudit` with 8 category scores computed by deterministic
+code-level heuristics from concrete signals (viewport meta tag,
+contact methods found, meta description, image alt-text coverage,
+response time, HTTPS, detected third-party scripts, trust keywords) —
+never by asking the AI to "guess" a score. Every result carries a
+`methodologyNote` stating exactly what was and wasn't checked (e.g. no
+real mobile-render test, no Lighthouse performance trace), so the
+system never claims to have performed a check it didn't.
 
 ### 4. Website Concept Generator
 Input: `ResearchReport` (+ `WebsiteAudit` if one exists).

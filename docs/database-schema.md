@@ -34,26 +34,45 @@ opportunityFocus, targetLeadCount, status, createdBy → User, createdAt.
 `REPLY_RECEIVED`, `MEETING_BOOKED`, ...), message, metadata (Json),
 createdAt. Powers the CRM timeline and global Activity Center.
 
-## Research & evidence
+## Research & evidence — implemented (Phase 4)
 
-**ResearchReport** — id, companyId → Company, summary, businessModel,
-services, targetCustomers, observedProcesses (Json), technology (Json),
-customerExperience, researchConfidence (0–100), status, createdAt.
+**ResearchReport** — id, companyId → Company, workflowRunId (unique,
+links back to the job that produced it), summary, businessModel,
+services, targetCustomers, industryNotes, observedProcesses (Json
+string[]), technology (Json string[]), customerExperience,
+automationOpportunities (Json string[]), unknowns (String[] — explicit
+"couldn't determine this" list), researchConfidence (0–100), createdAt.
+Has one optional `WebsiteAudit` and many `Evidence`/`Problem` rows.
 
-**Evidence** — id, researchReportId? / problemId? / websiteAuditId? (one
-of these), sourceType (`WEBSITE_PAGE`/`PUBLIC_PROFILE`/...), sourceUrl,
-excerpt, capturedAt. Every claim in a Problem or ResearchReport should be
-traceable to at least one Evidence row.
+**Evidence** — id, researchReportId? / websiteAuditId? (whichever
+collected it), statement, sourceUrl?, sourceType
+(`WEBSITE_PAGE`/`PUBLIC_PROFILE`/`SEARCH_RESULT`/`MANUAL`), confidence
+(0–100), capturedAt. Linked to zero or more `Problem`s via the
+`ProblemEvidence` join table (many-to-many) rather than owning a
+problemId directly, so the same fetched fact can support both the
+report and multiple problems without reassigning ownership.
 
-**Problem** — id, companyId → Company, researchReportId → ResearchReport,
-statement, evidenceSummary, whyItMatters, potentialImpact,
-confidence (0–100), confidenceTier (`CONFIRMED`/`STRONG_INFERENCE`/
-`WEAK_INFERENCE`), source, createdAt.
+**Problem** — id, companyId → Company, researchReportId →
+ResearchReport, statement, whyItMatters, potentialImpact, confidence
+(0–100), confidenceTier (`CONFIRMED_OBSERVATION`/`STRONG_INFERENCE`/
+`WEAK_INFERENCE`), createdAt. Evidence via `ProblemEvidence`.
 
-**WebsiteAudit** — id, companyId → Company, overallScore,
+**ProblemEvidence** — join table, `@@id([problemId, evidenceId])`.
+
+**WebsiteAudit** — id, companyId → Company, researchReportId (unique,
+optional — a report has at most one audit), overallScore,
 designScore, uxScore, mobileScore, performanceScore, conversionScore,
-contentScore, trustScore, technicalScore, topProblems (Json),
-recommendedImprovements (Json), reasoning, createdAt.
+contentScore, trustScore, technicalScore (all nullable — null means
+"not measured", never a fabricated 0), topProblems (Json string[]),
+recommendedImprovements (Json string[]), reasoning, methodologyNote
+(states exactly what was/wasn't actually checked), createdAt.
+
+**WorkflowRun** — id, workflowType (`COMPANY_RESEARCH` so far),
+companyId → Company, leadId? → Lead, status
+(`QUEUED`/`RUNNING`/`COMPLETED`/`FAILED`/`CANCELLED`), currentStage
+(String?), progress (0–100), n8nExecutionId? (unused until Phase 9),
+startedAt?, finishedAt?, errorMessage?, retryCount, createdAt,
+updatedAt. See workflows.md §Research job architecture.
 
 **WebsiteConcept** — id, companyId → Company, status
 (`DRAFT`/`READY`/`SENT`), redesignOpportunity (`HIGH`/`MEDIUM`/`LOW`/
@@ -120,10 +139,11 @@ createdAt.
 
 ## Automation & platform
 
-**WorkflowRun** — id, workflowType (enum matching `workflows.md` §22),
-n8nExecutionId, relatedEntityType/relatedEntityId, status (`QUEUED`/
-`RUNNING`/`COMPLETED`/`FAILED`/`WAITING_APPROVAL`/`CANCELLED`), startedAt,
-finishedAt, errorMessage?, retryCount.
+**WorkflowRun** — see §Research & evidence above (implemented in
+Phase 4 with `companyId`/`leadId` relations rather than a generic
+`relatedEntityType`/`relatedEntityId` pair, since every workflow type
+so far is scoped to a company). A future workflow type that isn't
+company-scoped can add its own nullable relation column the same way.
 
 **Integration** — id, type (`AI`/`EMAIL`/`N8N`/`CALENDAR`/`SEARCH`/
 `STORAGE`), name, status (`CONFIGURED`/`NOT_CONFIGURED`/`ERROR`),

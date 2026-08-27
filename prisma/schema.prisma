@@ -218,3 +218,69 @@ model Activity {
   @@index([companyId, createdAt])
   @@index([leadId, createdAt])
 }
+
+// ---------------------------------------------------------------------
+// Agent Inventory (Phase 3)
+// ---------------------------------------------------------------------
+
+enum AgentStatus {
+  ACTIVE
+  DRAFT
+  ARCHIVED
+}
+
+model Agent {
+  id                     String      @id @default(cuid())
+  name                   String
+  slug                   String      @unique
+  description            String
+  category               String
+  capabilities           String[]
+  problemsSolved         String[]
+  industries             String[]
+  integrations           String[]
+  inputRequirements      String?
+  output                 String?
+  deploymentRequirements String?
+  estImplementationDays  Int?
+  setupPrice             Int?
+  monthlyPrice           Int?
+  status                 AgentStatus @default(DRAFT)
+  demoUrl                String?
+  documentationUrl       String?
+  n8nWorkflowId          String?
+  tags                   String[]
+  createdAt              DateTime    @default(now())
+  updatedAt              DateTime    @updatedAt
+
+  caseStudies AgentCaseStudy[]
+
+  @@index([status])
+}
+
+model CaseStudy {
+  id             String   @id @default(cuid())
+  title          String
+  clientName     String
+  industry       String
+  problem        String
+  solution       String
+  implementation String?
+  results        String
+  metrics        Json?
+  technologies   String[]
+  approvedClaims String[]
+  mediaUrls      String[]
+  createdAt      DateTime @default(now())
+
+  agents AgentCaseStudy[]
+}
+
+model AgentCaseStudy {
+  agentId     String
+  agent       Agent     @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  caseStudyId String
+  caseStudy   CaseStudy @relation(fields: [caseStudyId], references: [id], onDelete: Cascade)
+
+  @@id([agentId, caseStudyId])
+}

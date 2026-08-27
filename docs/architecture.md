@@ -11,6 +11,32 @@ turned on later without a rewrite.
 This is a standalone project — no code or database shared with anything
 else on this machine.
 
+## 1a. Free-first architecture policy
+
+**Every phase from here on defaults to free/self-hosted/open-source,
+and never silently introduces a paid dependency.** Concretely:
+
+- The AI provider defaults to a local, free **Ollama** model; OpenAI/
+  Anthropic are optional paid upgrades selected via config, never
+  hardcoded as a requirement.
+- Lead discovery defaults to manual entry/import — no paid data
+  provider is assumed, and leads are never fabricated to fill the gap.
+- Storage defaults to local disk; the database is self-hosted
+  PostgreSQL; n8n is expected self-hosted.
+- Every external capability sits behind an interface
+  (`AIProvider`, `LeadProvider`, `EmailProvider`, `CalendarProvider`,
+  `WebsiteAnalyzer`, `StorageProvider`, ...) specifically so a free
+  implementation can be swapped for a paid one later without touching
+  call sites.
+- If a feature genuinely needs a paid service, that's stated plainly —
+  what it costs, what the free alternative is and its limitations, and
+  how to swap it in — never faked or silently called.
+
+See `cost-and-providers.md` for the full per-integration breakdown
+(purpose, free option, paid option, cost estimate, current status,
+replaceability) and Settings → the integrations table for live
+configured/not-configured + free/paid status.
+
 ## 2. High-level system
 
 ```

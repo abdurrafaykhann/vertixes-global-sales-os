@@ -4,11 +4,15 @@ export interface IntegrationStatusRow {
   envVars: string[];
   configured: boolean;
   requiredFromPhase: string;
+  cost: "free" | "paid";
 }
 
 /**
  * Reads env vars only to report configured/not-configured — never
- * returns secret values to the caller.
+ * returns secret values to the caller. Ollama's reachability isn't
+ * checked here (would require an async network call on every page
+ * load); it shows as configured based on intent to use it, and the
+ * factory in get-ai-provider.ts does the real reachability check.
  */
 export function getIntegrationStatuses(): IntegrationStatusRow[] {
   const has = (v: string | undefined) => Boolean(v && v.length > 0);
@@ -16,17 +20,27 @@ export function getIntegrationStatuses(): IntegrationStatusRow[] {
   return [
     {
       type: "AI",
+      name: "Ollama (local, free)",
+      envVars: ["OLLAMA_BASE_URL (optional, defaults to localhost:11434)"],
+      configured: process.env.AI_PROVIDER === "ollama",
+      requiredFromPhase: "Phase 1 — free-first default",
+      cost: "free",
+    },
+    {
+      type: "AI",
       name: "OpenAI",
       envVars: ["OPENAI_API_KEY"],
       configured: has(process.env.OPENAI_API_KEY),
-      requiredFromPhase: "Phase 1",
+      requiredFromPhase: "Phase 1 — optional paid upgrade",
+      cost: "paid",
     },
     {
       type: "AI",
       name: "Anthropic",
       envVars: ["ANTHROPIC_API_KEY"],
       configured: has(process.env.ANTHROPIC_API_KEY),
-      requiredFromPhase: "Phase 1",
+      requiredFromPhase: "Phase 1 — optional paid upgrade",
+      cost: "paid",
     },
     {
       type: "EMAIL",
@@ -37,14 +51,16 @@ export function getIntegrationStatuses(): IntegrationStatusRow[] {
         has(process.env.SMTP_USER) &&
         has(process.env.SMTP_PASSWORD),
       requiredFromPhase: "Phase 6 — Outreach",
+      cost: "free",
     },
     {
       type: "N8N",
-      name: "n8n",
+      name: "n8n (self-hosted)",
       envVars: ["N8N_BASE_URL", "N8N_WEBHOOK_SECRET"],
       configured:
         has(process.env.N8N_BASE_URL) && has(process.env.N8N_WEBHOOK_SECRET),
       requiredFromPhase: "Phase 9 — n8n",
+      cost: "free",
     },
     {
       type: "STORAGE",
@@ -54,6 +70,7 @@ export function getIntegrationStatuses(): IntegrationStatusRow[] {
         process.env.STORAGE_PROVIDER === "local" ||
         (has(process.env.S3_BUCKET) && has(process.env.S3_ACCESS_KEY_ID)),
       requiredFromPhase: "Phase 4 / 8 — Research, Website Concepts",
+      cost: process.env.STORAGE_PROVIDER === "local" ? "free" : "paid",
     },
     {
       type: "CALENDAR",
@@ -61,6 +78,7 @@ export function getIntegrationStatuses(): IntegrationStatusRow[] {
       envVars: ["CALENDAR_PROVIDER", "CALENDAR_API_KEY"],
       configured: has(process.env.CALENDAR_API_KEY),
       requiredFromPhase: "Phase 7 — Meetings",
+      cost: "free",
     },
   ];
 }

@@ -18,6 +18,7 @@ export default function SettingsPage() {
               <th className="text-left font-medium px-4 py-3">Type</th>
               <th className="text-left font-medium px-4 py-3">Env vars</th>
               <th className="text-left font-medium px-4 py-3">Required from</th>
+              <th className="text-left font-medium px-4 py-3">Cost</th>
               <th className="text-left font-medium px-4 py-3">Status</th>
             </tr>
           </thead>
@@ -30,6 +31,15 @@ export default function SettingsPage() {
                   {row.envVars.join(", ")}
                 </td>
                 <td className="px-4 py-3 text-muted">{row.requiredFromPhase}</td>
+                <td className="px-4 py-3">
+                  <span
+                    className={`text-xs font-medium ${
+                      row.cost === "free" ? "text-success" : "text-warning"
+                    }`}
+                  >
+                    {row.cost === "free" ? "Free" : "Paid"}
+                  </span>
+                </td>
                 <td className="px-4 py-3">
                   <span
                     className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${
@@ -51,6 +61,11 @@ export default function SettingsPage() {
           </tbody>
         </table>
       </div>
+      <p className="text-xs text-muted">
+        This is a free-first architecture — see{" "}
+        <code className="text-xs">docs/cost-and-providers.md</code> for what each integration
+        costs, its free alternative, and how to swap providers later.
+      </p>
 
       <DemoDataControls />
     </PageShell>

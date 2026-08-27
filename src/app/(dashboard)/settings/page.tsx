@@ -1,5 +1,6 @@
 import { getIntegrationStatuses } from "@/server/services/integrations";
 import { PageShell } from "@/components/dashboard/page-shell";
+import { DemoDataControls } from "./demo-data-controls";
 
 export default function SettingsPage() {
   const integrations = getIntegrationStatuses();
@@ -50,6 +51,8 @@ export default function SettingsPage() {
           </tbody>
         </table>
       </div>
+
+      <DemoDataControls />
     </PageShell>
   );
 }

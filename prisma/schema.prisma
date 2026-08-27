@@ -22,6 +22,7 @@ model User {
 
   settingsUpdated Settings[]  @relation("SettingsUpdatedBy")
   auditLogs       AuditLog[]
+  campaigns       Campaign[]
 }
 
 enum IntegrationType {
@@ -79,4 +80,141 @@ model AuditLog {
 
   @@index([entityType, entityId])
   @@index([createdAt])
+}
+
+// ---------------------------------------------------------------------
+// CRM (Phase 2)
+// ---------------------------------------------------------------------
+
+model Company {
+  id               String   @id @default(cuid())
+  name             String
+  domain           String?
+  website          String?
+  industry         String?
+  location         String?
+  sizeRange        String?
+  estimatedRevenue String?
+  description      String?
+  technologies     String[]
+  source           String?
+  isDemo           Boolean  @default(false)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  contacts   Contact[]
+  leads      Lead[]
+  activities Activity[]
+
+  @@index([isDemo])
+}
+
+model Contact {
+  id           String   @id @default(cuid())
+  companyId    String
+  company      Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name         String
+  jobTitle     String?
+  email        String?
+  linkedinUrl  String?
+  sourceUrl    String?
+  isVerified   Boolean  @default(false)
+  createdAt    DateTime @default(now())
+
+  @@index([companyId])
+}
+
+enum CampaignStatus {
+  DRAFT
+  ACTIVE
+  PAUSED
+  COMPLETED
+}
+
+model Campaign {
+  id                String         @id @default(cuid())
+  name              String
+  industry          String
+  location          String
+  companySizeRange  String?
+  opportunityFocus  String?
+  targetLeadCount   Int            @default(0)
+  status            CampaignStatus @default(DRAFT)
+  isDemo            Boolean        @default(false)
+  createdById       String?
+  createdBy         User?          @relation(fields: [createdById], references: [id])
+  createdAt         DateTime       @default(now())
+
+  leads Lead[]
+}
+
+enum LeadStatus {
+  NEW
+  QUALIFIED
+  RESEARCHING
+  OPPORTUNITY
+  OUTREACH
+  REPLIED
+  QUALIFIED_CONVERSATION
+  MEETING
+  PROPOSAL
+  NEGOTIATION
+  WON
+  LOST
+}
+
+enum ResearchStatus {
+  PENDING
+  RUNNING
+  DONE
+  FAILED
+}
+
+model Lead {
+  id                 String         @id @default(cuid())
+  companyId          String
+  company            Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  campaignId         String?
+  campaign           Campaign?      @relation(fields: [campaignId], references: [id])
+  status             LeadStatus     @default(NEW)
+  leadScore          Int?
+  websiteScore       Int?
+  aiOpportunityScore Int?
+  researchStatus     ResearchStatus @default(PENDING)
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+
+  activities Activity[]
+
+  @@unique([companyId, campaignId])
+  @@index([status])
+  @@index([campaignId])
+}
+
+enum ActivityType {
+  CAMPAIGN_CREATED
+  LEAD_DISCOVERED
+  LEAD_ADDED
+  STATUS_CHANGED
+  RESEARCH_COMPLETED
+  OPPORTUNITY_IDENTIFIED
+  OUTREACH_SENT
+  REPLY_RECEIVED
+  MEETING_BOOKED
+  NOTE
+}
+
+model Activity {
+  id        String       @id @default(cuid())
+  companyId String?
+  company   Company?     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  leadId    String?
+  lead      Lead?        @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  type      ActivityType
+  message   String
+  metadata  Json?
+  createdAt DateTime     @default(now())
+
+  @@index([companyId, createdAt])
+  @@index([leadId, createdAt])
 }

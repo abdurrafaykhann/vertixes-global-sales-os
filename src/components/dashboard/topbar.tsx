@@ -9,6 +9,7 @@ export function Topbar({ userName }: { userName: string }) {
   useEffect(() => {
     const stored = window.localStorage.getItem("theme");
     if (stored === "light" || stored === "dark") {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- reading a one-time value from localStorage on mount, not an external subscription
       setTheme(stored);
       document.documentElement.setAttribute("data-theme", stored);
     }

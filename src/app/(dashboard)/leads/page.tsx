@@ -1,10 +1,10 @@
-import { PageShell } from "@/components/dashboard/page-shell";
+import { Suspense } from "react";
+import { LeadsTable } from "./leads-table";
 
 export default function LeadsPage() {
   return (
-    <PageShell
-      title="Leads"
-      description="Searchable, filterable lead table with bulk actions. Built in Phase 2 — CRM."
-    />
+    <Suspense>
+      <LeadsTable />
+    </Suspense>
   );
 }

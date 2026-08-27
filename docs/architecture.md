@@ -113,7 +113,8 @@ agentic system/
     app/                     Next.js App Router
       (dashboard)/           authenticated shell + nav
         overview/
-        leads/ campaigns/ opportunities/ research/
+        leads/ leads/import/   CSV lead-import wizard (Phase 4)
+        campaigns/ opportunities/ research/
         outreach/ conversations/ followups/ meetings/ pipeline/
         agents/ case-studies/ website-concepts/
         workflows/ activity/ n8n/

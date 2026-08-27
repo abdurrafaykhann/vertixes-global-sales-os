@@ -5,6 +5,7 @@ export interface LeadRow {
   websiteScore: number | null;
   aiOpportunityScore: number | null;
   researchStatus: string;
+  sourceType: "N8N" | "CSV" | "MANUAL";
   createdAt: string;
   campaign: { id: string; name: string } | null;
   company: {

@@ -21,6 +21,7 @@ export function LeadsTable() {
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkStatus, setBulkStatus] = useState("");
+  const [researching, setResearching] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -67,6 +68,22 @@ export function LeadsTable() {
     load();
   }
 
+  async function researchSelected() {
+    if (selected.size === 0) return;
+    setResearching(true);
+    await Promise.all(
+      Array.from(selected).map((leadId) =>
+        fetch("/api/research", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ leadId }),
+        }),
+      ),
+    );
+    setResearching(false);
+    load();
+  }
+
   return (
     <div className="flex flex-col gap-4 p-8">
       <div className="flex items-center justify-between">
@@ -85,7 +102,19 @@ export function LeadsTable() {
             )}
           </p>
         </div>
-        <div className="relative">
+        <div className="relative flex items-center gap-2">
+          <Link
+            href="/campaigns"
+            className="rounded-md border border-border px-3 py-1.5 text-sm text-muted hover:text-foreground"
+          >
+            Find Leads
+          </Link>
+          <Link
+            href="/leads/import"
+            className="rounded-md border border-border px-3 py-1.5 text-sm text-muted hover:text-foreground"
+          >
+            Upload CSV
+          </Link>
           <AddLeadDialog onCreated={load} />
         </div>
       </div>
@@ -148,6 +177,13 @@ export function LeadsTable() {
             >
               Apply
             </button>
+            <button
+              onClick={researchSelected}
+              disabled={researching}
+              className="rounded-md border border-border px-3 py-1.5 text-sm disabled:opacity-60"
+            >
+              {researching ? "Starting..." : "Research"}
+            </button>
           </div>
         )}
       </div>
@@ -167,6 +203,7 @@ export function LeadsTable() {
               <th className="text-left font-medium px-4 py-3">Industry</th>
               <th className="text-left font-medium px-4 py-3">Location</th>
               <th className="text-left font-medium px-4 py-3">Contact</th>
+              <th className="text-left font-medium px-4 py-3">Source</th>
               <th className="text-left font-medium px-4 py-3">Status</th>
               <th className="text-left font-medium px-4 py-3">Lead score</th>
               <th className="text-left font-medium px-4 py-3">AI opp. score</th>
@@ -175,7 +212,7 @@ export function LeadsTable() {
           <tbody>
             {!loading && leads.length === 0 && (
               <tr>
-                <td colSpan={8} className="px-4 py-10 text-center text-muted">
+                <td colSpan={9} className="px-4 py-10 text-center text-muted">
                   No leads yet. Add one manually, or create a campaign.
                 </td>
               </tr>
@@ -203,6 +240,9 @@ export function LeadsTable() {
                 <td className="px-4 py-3 text-muted">{lead.company.location ?? "—"}</td>
                 <td className="px-4 py-3 text-muted">
                   {lead.company.contacts[0]?.name ?? "—"}
+                </td>
+                <td className="px-4 py-3 text-muted text-xs">
+                  {lead.sourceType === "CSV" ? "CSV" : lead.sourceType === "N8N" ? "Discovery" : "Manual"}
                 </td>
                 <td className="px-4 py-3">
                   <span className="rounded-full bg-surface px-2.5 py-1 text-xs">

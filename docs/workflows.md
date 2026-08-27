@@ -81,6 +81,84 @@ comparable across re-weightings):
 Tiers: `LOW` (0–39), `MEDIUM` (40–64), `HIGH` (65–84), `VERY HIGH`
 (85–100) — thresholds also editable in Settings.
 
+## Lead ingestion pipeline — implemented (Phase 4)
+
+Every prospect enters the CRM through exactly one function —
+`ingestLead()` in `server/services/lead-ingestion.ts` — regardless of
+source:
+
+```
+Automated:  n8n discovery result → ingestLead() → Normalize → Dedupe → PostgreSQL
+CSV:        CSV row (mapped)     → ingestLead() → Normalize → Dedupe → PostgreSQL
+Manual:     "Add Lead" form      → ingestLead() → Normalize → Dedupe → PostgreSQL
+```
+
+There is no separate CSV-lead model or CSV-specific CRM logic — a row
+imported from a spreadsheet becomes an ordinary `Company`/`Contact`/
+`Lead`, indistinguishable in the pipeline from a lead added any other
+way, and immediately eligible for the same Research → Website Audit →
+Problem Discovery → Solution Matching → Internal Report → Client Report
+→ Outreach flow documented above.
+
+**Normalization** (`lib/normalize.ts`): domains are lowercased,
+stripped of protocol and a leading `www.`, so `https://www.example.com/`,
+`www.example.com`, and `example.com` all resolve to the same key.
+Emails are lowercased. Text fields are stripped of control characters
+and defused against CSV/formula injection (a leading `=`, `+`, `-`, or
+`@` gets a neutralizing `'` prefix) before ever being stored — relevant
+if this data is ever exported back out to a spreadsheet later.
+
+**Deduplication**: `ingestLead()` looks for an existing `Company` by
+normalized domain first, falling back to an exact (case-insensitive)
+name match; contacts are matched by normalized email. A match never
+creates a duplicate `Company`/`Contact` — `duplicateStrategy` only
+controls whether the existing record's *blank* fields get filled in
+("update") or left untouched ("skip", the default). A `Lead` is always
+ensured to exist for the (company, campaign) pair, so re-running the
+same import is a safe no-op rather than an error, and a genuinely new
+context (e.g. an existing company reached via a new campaign) still
+gets its own `Lead` row.
+
+**Batch performance**: a single `ingestLead()` call (manual "Add Lead")
+looks existing companies/contacts up directly in the database. A CSV
+import instead calls `buildLeadIngestionIndex()` once up front to load
+every company/contact into an in-memory map, then passes that index
+through every row — avoiding an O(rows × companies) full-table scan on
+a large file. The index is updated in place as new rows create
+companies, so two rows for the same new company within one file still
+dedupe against each other.
+
+**CSV import flow**
+(`server/services/csv-import.ts` + `import-batches.ts`,
+`app/(dashboard)/leads/import/`):
+
+```
+Upload (.csv only, ≤8MB, ≤5000 rows)
+  → Preview (headers + sample rows + auto-suggested column mapping)
+  → Column Mapping (user-correctable; suggestion is alias-based, never
+    assumes a standard header set)
+  → Validate & Check Duplicates (analyzeImport() — read-only, no writes;
+    reports new/existing/invalid counts and per-row detail)
+  → Confirm (batch name, optional campaign assignment, duplicate
+    strategy)
+  → ImportBatch created (QUEUED) → POST returns immediately
+  → runImportBatch() (fire-and-forget, same pattern as research):
+    VALIDATING → IMPORTING (progress updated every 10 rows) → COMPLETED,
+    calling ingestLead() per valid row, collecting an errorReport for
+    invalid ones
+  → Results (imported / updated / duplicates skipped / invalid / total)
+```
+
+The actual import step **re-runs validation and dedup against fresh
+data** rather than trusting the client-cached analysis from the
+preview step, since the database may have changed in between.
+
+**Security**: only `.csv` files are accepted (checked by extension and
+size); nothing is ever `eval`'d or interpreted as a formula — CSV
+content is only ever read as plain text fields. The raw uploaded text
+is stored on `ImportBatch.rawCsv` for later inspection but only
+reachable through the authenticated batch API, never a public URL.
+
 ## Research job architecture — implemented (Phase 4)
 
 `WorkflowRun` (workflowType `COMPANY_RESEARCH`) is the first concrete

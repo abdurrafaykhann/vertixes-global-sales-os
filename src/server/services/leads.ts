@@ -1,6 +1,7 @@
 import { db } from "@/server/db";
 import type { CompanyInput } from "@/lib/validation/crm";
 import { logActivity } from "./activity";
+import { ingestLead } from "./lead-ingestion";
 import type { LeadStatus } from "@prisma/client";
 
 export interface LeadListFilters {
@@ -46,20 +47,16 @@ export async function createLeadWithCompany(input: {
   company: CompanyInput;
   campaignId?: string;
 }) {
-  const company = await db.company.create({ data: input.company });
-  const lead = await db.lead.create({
-    data: { companyId: company.id, campaignId: input.campaignId },
+  const result = await ingestLead({
+    company: input.company,
+    campaignId: input.campaignId,
+    sourceType: "MANUAL",
+  });
+
+  return db.lead.findUniqueOrThrow({
+    where: { id: result.leadId! },
     include: { company: true, campaign: true },
   });
-
-  await logActivity({
-    companyId: company.id,
-    leadId: lead.id,
-    type: "LEAD_ADDED",
-    message: `${company.name} added as a lead${input.campaignId ? " via campaign" : " manually"}.`,
-  });
-
-  return lead;
 }
 
 export async function updateLeadStatus(id: string, status: LeadStatus) {

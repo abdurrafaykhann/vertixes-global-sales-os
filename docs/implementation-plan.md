@@ -37,6 +37,44 @@ responses, fix errors — only then move on.
 - **Exit check:** create a campaign → leads appear → open a lead →
   timeline renders → bulk status change works → demo data deletable.
 
+### Phase 2 addendum — CSV Lead Import (added Phase 4) — done
+- Shared ingestion layer (`server/services/lead-ingestion.ts`,
+  `ingestLead()`) refactored in as the single entrypoint for manual
+  "Add Lead", CSV import, and the campaign auto-discovery loop — no
+  per-source business logic, no separate CSV-lead model. See
+  workflows.md §Lead ingestion pipeline for the full architecture,
+  normalization, and dedup rules.
+- `ImportBatch` job model + `/leads/import` wizard: Upload → Preview →
+  Column Mapping (alias-suggested, always user-correctable) → Validate
+  & Duplicate Detection → Confirm (batch name, campaign, duplicate
+  strategy) → async import with live progress → Results, plus a Past
+  Imports history table.
+- `Lead.sourceType`/`sourceName`/`importBatchId` provenance fields,
+  shown as a Source column on the Leads table (`CSV`/`Discovery`/
+  `Manual`), analytics-ready per the spec even though the analytics
+  views themselves are a later phase.
+- **Exit check — verified with a real 10-row CSV** covering every
+  required case: normal rows, non-standard headers (auto-mapped
+  correctly), missing optional fields, an invalid email, an invalid
+  URL, an empty row, a row matching an existing company by domain
+  (correctly classified `existing`, zero duplicate `Company` created,
+  its new contact added to the existing company), a duplicate email
+  across two different company rows (deduped to one `Contact`),
+  Unicode content (CJK/Cyrillic/accents — parsed and stored correctly),
+  a quoted field containing commas, and a formula-injection attempt
+  (`=cmd|'/c calc'!A1`) — confirmed neutralized (stored as
+  `'=cmd|'/c calc'!A1`, never evaluated) both in the API response and
+  directly in Postgres. Import produced 6 imported / 0 updated / 1
+  duplicate skipped / 3 invalid, matching the analysis preview exactly.
+  Verified end-to-end: the imported "Sunrise Bakery Co" lead appeared
+  immediately in the Leads table and its detail page, its Timeline
+  showed "imported via CSV (test-import.csv)", and clicking through to
+  Research ran the real Phase 4 pipeline unmodified — for a
+  deliberately fake domain, it correctly reported the business model,
+  services, and technology as `unknowns` rather than fabricating them,
+  proving a CSV-imported lead is fully compatible with the existing
+  research/report system with zero special-casing.
+
 ## Phase 3 — Agent Inventory
 - `Agent`, `CaseStudy`, `AgentCaseStudy` tables + `/api/agents`,
   `/api/case-studies`.

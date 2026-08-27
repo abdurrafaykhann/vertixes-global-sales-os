@@ -17,14 +17,34 @@ allows more), createdAt.
 estimatedRevenue, description, technologies (String[]), source,
 createdAt, updatedAt.
 
-**Contact** — id, companyId → Company, name, jobTitle, email, linkedinUrl,
-sourceUrl (where it was found), isVerified, createdAt.
+**Contact** — id, companyId → Company, name, jobTitle, email, phone,
+linkedinUrl, sourceUrl (where it was found), isVerified, createdAt.
 
 **Lead** — id, companyId → Company, campaignId → Campaign, status
 (`NEW`→`WON`/`LOST`, matches CRM pipeline in `workflows.md`), leadScore,
 websiteScore, aiOpportunityScore, researchStatus (`PENDING`/`RUNNING`/
-`DONE`/`FAILED`), createdAt, updatedAt. One Lead per Company per
-Campaign.
+`DONE`/`FAILED`), sourceType (`N8N`/`CSV`/`MANUAL` — implemented Phase
+4, see §Lead ingestion below), sourceName?, externalId?, notes?,
+importBatchId? → ImportBatch, createdAt, updatedAt. One Lead per
+Company per Campaign.
+
+## Lead ingestion — implemented (Phase 4)
+
+**ImportBatch** — id, name, fileName, campaignId? → Campaign,
+columnMapping (Json), duplicateStrategy (`skip`/`update`), rawCsv (the
+uploaded file's text, kept for later inspection — never served
+publicly, only readable via the authenticated batch-detail API), status
+(`QUEUED`/`VALIDATING`/`IMPORTING`/`COMPLETED`/`FAILED`/`CANCELLED`),
+progress (0–100), totalRows, importedCount, updatedCount,
+duplicateCount, invalidCount, errorReport (Json — `{row, errors[]}[]`),
+errorMessage?, createdById? → User, createdAt, completedAt?.
+
+No separate `CSVLead` model — CSV rows become ordinary `Company`/
+`Contact`/`Lead` rows via the exact same ingestion function every other
+source uses (see agent-system.md's future n8n note and
+workflows.md §Lead ingestion pipeline). `ImportBatch` only tracks the
+job, the same way `WorkflowRun` tracks a research job — it never owns
+business data.
 
 **Campaign** — id, name, industry, location, companySizeRange,
 opportunityFocus, targetLeadCount, status, createdBy → User, createdAt.

@@ -2,6 +2,7 @@ import { db } from "@/server/db";
 import type { CampaignInput } from "@/lib/validation/crm";
 import { logActivity } from "./activity";
 import { getLeadProvider } from "@/server/providers/lead-provider";
+import { ingestLead } from "./lead-ingestion";
 
 export async function listCampaigns() {
   return db.campaign.findMany({
@@ -47,15 +48,14 @@ export async function createCampaign(input: CampaignInput, createdById?: string)
       });
 
       for (const companyInput of companies) {
-        const company = await db.company.create({ data: companyInput });
-        const lead = await db.lead.create({
-          data: { companyId: company.id, campaignId: campaign.id },
-        });
-        await logActivity({
-          companyId: company.id,
-          leadId: lead.id,
-          type: "LEAD_DISCOVERED",
-          message: `${company.name} discovered via campaign "${campaign.name}".`,
+        // Same shared ingestion layer CSV import and manual entry use —
+        // see server/services/lead-ingestion.ts. This is also the path
+        // a future n8n-triggered discovery webhook would call.
+        await ingestLead({
+          company: companyInput,
+          campaignId: campaign.id,
+          sourceType: "N8N",
+          sourceName: provider.name,
         });
         discoveredCount++;
       }

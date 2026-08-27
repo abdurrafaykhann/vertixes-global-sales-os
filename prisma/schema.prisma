@@ -24,6 +24,7 @@ model User {
   auditLogs       AuditLog[]
   campaigns       Campaign[]
   approvedClientReports ClientReport[]
+  importBatches   ImportBatch[]
 }
 
 enum IntegrationType {
@@ -123,12 +124,14 @@ model Contact {
   name         String
   jobTitle     String?
   email        String?
+  phone        String?
   linkedinUrl  String?
   sourceUrl    String?
   isVerified   Boolean  @default(false)
   createdAt    DateTime @default(now())
 
   @@index([companyId])
+  @@index([email])
 }
 
 enum CampaignStatus {
@@ -152,7 +155,8 @@ model Campaign {
   createdBy         User?          @relation(fields: [createdById], references: [id])
   createdAt         DateTime       @default(now())
 
-  leads Lead[]
+  leads        Lead[]
+  importBatches ImportBatch[]
 }
 
 enum LeadStatus {
@@ -177,6 +181,12 @@ enum ResearchStatus {
   FAILED
 }
 
+enum LeadSourceType {
+  N8N
+  CSV
+  MANUAL
+}
+
 model Lead {
   id                 String         @id @default(cuid())
   companyId          String
@@ -188,6 +198,12 @@ model Lead {
   websiteScore       Int?
   aiOpportunityScore Int?
   researchStatus     ResearchStatus @default(PENDING)
+  sourceType         LeadSourceType @default(MANUAL)
+  sourceName         String?
+  externalId         String?
+  notes              String?
+  importBatchId      String?
+  importBatch        ImportBatch?   @relation(fields: [importBatchId], references: [id])
   createdAt          DateTime       @default(now())
   updatedAt          DateTime       @updatedAt
 
@@ -197,12 +213,57 @@ model Lead {
   @@unique([companyId, campaignId])
   @@index([status])
   @@index([campaignId])
+  @@index([sourceType])
+  @@index([importBatchId])
+}
+
+enum ImportBatchStatus {
+  QUEUED
+  VALIDATING
+  IMPORTING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+// A CSV lead-import job. The shared lead-ingestion layer
+// (server/services/lead-ingestion.ts) is what actually creates
+// Company/Contact/Lead rows — this table only tracks the job itself
+// and its outcome, the same way WorkflowRun tracks a research job.
+model ImportBatch {
+  id                String            @id @default(cuid())
+  name              String
+  fileName          String
+  campaignId        String?
+  campaign          Campaign?         @relation(fields: [campaignId], references: [id])
+  columnMapping     Json
+  duplicateStrategy String
+  rawCsv            String
+  status            ImportBatchStatus @default(QUEUED)
+  progress          Int               @default(0)
+  totalRows         Int               @default(0)
+  importedCount     Int               @default(0)
+  updatedCount      Int               @default(0)
+  duplicateCount    Int               @default(0)
+  invalidCount      Int               @default(0)
+  errorReport       Json?
+  errorMessage      String?
+  createdById       String?
+  createdBy         User?             @relation(fields: [createdById], references: [id])
+  createdAt         DateTime          @default(now())
+  completedAt       DateTime?
+
+  leads Lead[]
+
+  @@index([status])
+  @@index([createdAt])
 }
 
 enum ActivityType {
   CAMPAIGN_CREATED
   LEAD_DISCOVERED
   LEAD_ADDED
+  LEAD_IMPORTED
   STATUS_CHANGED
   RESEARCH_STARTED
   RESEARCH_COMPLETED

@@ -15,7 +15,8 @@ export type AITaskType =
   | "strategy.generate"
   | "outreach.generate"
   | "conversation.classify"
-  | "conversation.respond";
+  | "conversation.respond"
+  | "report.client_generate";
 
 export interface TokenUsage {
   promptTokens: number;

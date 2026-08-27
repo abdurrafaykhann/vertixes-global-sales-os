@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { getLead } from "@/server/services/leads";
 import { StatusChanger } from "./status-changer";
 import { ResearchPanel } from "./research-panel";
+import { ClientReportPanel } from "./client-report-panel";
 
 function formatActivityType(type: string) {
   return type.replaceAll("_", " ").toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
@@ -52,6 +53,8 @@ export default async function LeadDetailPage({
       </div>
 
       <ResearchPanel leadId={lead.id} companyId={company.id} />
+
+      <ClientReportPanel companyId={company.id} />
 
       <div className="rounded-lg border border-border p-4">
         <h2 className="text-sm font-medium mb-3">Contacts</h2>

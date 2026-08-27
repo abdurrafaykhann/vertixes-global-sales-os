@@ -129,6 +129,48 @@ marked `FAILED` with a real `errorMessage`, and `POST
 /api/research/[jobId]/retry` creates a fresh job (with `retryCount`
 incremented) rather than mutating the failed one, preserving history.
 
+## Client report approval flow — implemented (Phase 4 — Reports)
+
+```
+Research completed
+  → SolutionMatch + SalesIntelligence generated (end of research pipeline, internal-only)
+  → [Generate Client Report] (manual, from the lead page)
+  → ClientReport created, status GENERATING
+  → AI drafts ClientReportVersion 1 from the sanitized allowlist input
+  → status PENDING_APPROVAL
+  → [Preview] / [Edit] (creates a new version, back to PENDING_APPROVAL)
+    / [Regenerate] (new version, back to PENDING_APPROVAL)
+  → [Approve] → status APPROVED (approvedById, approvedAt recorded)
+  → [Publish] → status PUBLISHED, publicToken generated if not already
+    set, publishedVersionId = the version just approved
+  → private report live at /report/[publicToken]
+  → [Revoke] → status ARCHIVED — the public route stops serving it
+    immediately (it checks status === PUBLISHED, not just token
+    existence), even though the token itself isn't invalidated —
+    [Re-publish] can bring the same token back later
+```
+
+The client report is **never** auto-published after generation — it
+always stops at `PENDING_APPROVAL` for a human to review. Editing or
+regenerating an already-approved or published report resets it to
+`PENDING_APPROVAL` (clearing `approvedById`/`approvedAt`) so a changed
+report can't accidentally be treated as still-approved; the
+already-published version keeps serving publicly until the edited one
+is separately approved and published.
+
+**Report URL security:** `publicToken` is a 24-byte
+`crypto.randomBytes` value (base64url-encoded, ~32 chars, no sequential
+ID exposed) — see `server/services/report-tokens.ts`. The public route
+(`/report/[token]`) requires no account and does a single lookup by
+token + `status === PUBLISHED`; an invalid, revoked, or not-yet-
+published token all return the same 404, so a revoked link can't be
+distinguished from one that never existed.
+
+**Analytics:** every public view and CTA click writes a minimal
+`ReportEvent` (type + timestamp only — no IP, no user-agent). Shown
+internally on the lead page (view count, CTA click count, last viewed)
+— never exposed to the prospect.
+
 ## n8n integration boundary
 
 n8n owns *scheduling and external-service orchestration* for:

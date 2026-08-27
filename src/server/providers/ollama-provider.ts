@@ -1,3 +1,4 @@
+import { z } from "zod";
 import type {
   AICompletionInput,
   AICompletionResult,
@@ -6,6 +7,10 @@ import type {
 
 const DEFAULT_BASE_URL = "http://localhost:11434";
 const DEFAULT_MODEL = "llama3.1";
+// Generous timeout: these run as background pipeline stages, not a
+// synchronous user wait, and CPU-only local inference on a small model
+// can genuinely take several minutes per call for longer schemas.
+const REQUEST_TIMEOUT_MS = 12 * 60 * 1000;
 
 /**
  * Free, self-hosted AI provider — talks to a local Ollama server
@@ -40,13 +45,22 @@ export class OllamaProvider implements AIProvider {
   async complete<T = unknown>(
     input: AICompletionInput<T>,
   ): Promise<AICompletionResult<T>> {
+    // Ollama supports constrained decoding: passing a real JSON Schema
+    // (not just the string "json") makes the model grammar-restricted
+    // to that shape, which matters a lot for small local models that
+    // otherwise drift from a requested structure.
+    const format = input.responseSchema
+      ? z.toJSONSchema(input.responseSchema as z.ZodType)
+      : undefined;
+
     const res = await fetch(`${this.baseUrl}/api/chat`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       body: JSON.stringify({
         model: this.model,
         stream: false,
-        format: input.responseSchema ? "json" : undefined,
+        format,
         messages: [
           { role: "system", content: input.systemPrompt },
           ...input.messages,

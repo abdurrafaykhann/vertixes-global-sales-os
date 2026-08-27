@@ -23,6 +23,7 @@ model User {
   settingsUpdated Settings[]  @relation("SettingsUpdatedBy")
   auditLogs       AuditLog[]
   campaigns       Campaign[]
+  approvedClientReports ClientReport[]
 }
 
 enum IntegrationType {
@@ -109,6 +110,8 @@ model Company {
   websiteAudits   WebsiteAudit[]
   problems        Problem[]
   workflowRuns    WorkflowRun[]
+  solutionMatches SolutionMatch[]
+  clientReports   ClientReport[]
 
   @@index([isDemo])
 }
@@ -209,6 +212,10 @@ enum ActivityType {
   REPLY_RECEIVED
   MEETING_BOOKED
   NOTE
+  CLIENT_REPORT_GENERATED
+  CLIENT_REPORT_APPROVED
+  CLIENT_REPORT_PUBLISHED
+  CLIENT_REPORT_REVOKED
 }
 
 model Activity {
@@ -288,9 +295,12 @@ model ResearchReport {
   researchConfidence      Int?
   createdAt               DateTime @default(now())
 
-  evidence     Evidence[]
-  problems     Problem[]
-  websiteAudit WebsiteAudit?
+  evidence          Evidence[]
+  problems          Problem[]
+  websiteAudit      WebsiteAudit?
+  solutionMatches   SolutionMatch[]
+  salesIntelligence SalesIntelligence?
+  clientReports     ClientReport[]
 
   @@index([companyId, createdAt])
 }
@@ -341,6 +351,7 @@ model Evidence {
   sourceUrl        String?
   sourceType       EvidenceSourceType
   confidence       Int
+  section          String?
   capturedAt       DateTime            @default(now())
 
   problems ProblemEvidence[]
@@ -368,7 +379,10 @@ model Problem {
   confidenceTier   ProblemConfidenceTier
   createdAt        DateTime              @default(now())
 
-  evidence ProblemEvidence[]
+  evidence        ProblemEvidence[]
+  solutionMatches SolutionMatch[]
+  primaryForSalesIntelligence   SalesIntelligence[] @relation("PrimaryProblem")
+  secondaryForSalesIntelligence SalesIntelligence[] @relation("SecondaryProblem")
 
   @@index([companyId, createdAt])
   @@index([researchReportId])
@@ -417,7 +431,8 @@ model Agent {
   createdAt              DateTime    @default(now())
   updatedAt              DateTime    @updatedAt
 
-  caseStudies AgentCaseStudy[]
+  caseStudies     AgentCaseStudy[]
+  solutionMatches SolutionMatch[]
 
   @@index([status])
 }
@@ -447,4 +462,123 @@ model AgentCaseStudy {
   caseStudy   CaseStudy @relation(fields: [caseStudyId], references: [id], onDelete: Cascade)
 
   @@id([agentId, caseStudyId])
+}
+
+// ---------------------------------------------------------------------
+// Research Reports & Client Opportunity Reports (Phase 4 — Reports)
+// ---------------------------------------------------------------------
+
+// Ranks real Agent Inventory records against a company's Problems.
+// Never references an agent that doesn't exist in Agent — the AI can
+// only choose among agents actually passed into its prompt.
+model SolutionMatch {
+  id               String   @id @default(cuid())
+  companyId        String
+  company          Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  researchReportId String
+  researchReport   ResearchReport @relation(fields: [researchReportId], references: [id], onDelete: Cascade)
+  problemId        String?
+  problem          Problem? @relation(fields: [problemId], references: [id], onDelete: SetNull)
+  agentId          String
+  agent            Agent    @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  matchScore       Int
+  reasoning        String
+  rank             Int
+  createdAt        DateTime @default(now())
+
+  @@index([companyId])
+  @@index([researchReportId])
+}
+
+// The internal-only "sales intelligence" layer of the research report.
+// Never surfaced to the client-facing report — see ClientReportVersion,
+// which is generated from an explicit allowlist that excludes this
+// entire model.
+model SalesIntelligence {
+  id                String   @id @default(cuid())
+  researchReportId  String   @unique
+  researchReport    ResearchReport @relation(fields: [researchReportId], references: [id], onDelete: Cascade)
+  opportunityScore  Int
+  salesAngle        String
+  primaryProblemId  String?
+  primaryProblem    Problem? @relation("PrimaryProblem", fields: [primaryProblemId], references: [id], onDelete: SetNull)
+  secondaryProblemId String?
+  secondaryProblem  Problem? @relation("SecondaryProblem", fields: [secondaryProblemId], references: [id], onDelete: SetNull)
+  recommendedCta    String
+  likelyObjections  Json
+  talkingPoints     Json
+  internalNotes     String?
+  createdAt         DateTime @default(now())
+}
+
+enum ClientReportStatus {
+  GENERATING
+  PENDING_APPROVAL
+  APPROVED
+  PUBLISHED
+  ARCHIVED
+}
+
+// The client-facing sales asset. Content lives entirely in
+// ClientReportVersion.content, built from an explicit allowlisted zod
+// schema (see lib/validation/reports.ts) — internal fields (confidence
+// scores, sales angle, budget, objections, internal notes) are
+// structurally impossible to include because the generation schema has
+// no fields for them, not because of a filter applied afterward.
+model ClientReport {
+  id                 String              @id @default(cuid())
+  companyId          String
+  company            Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  researchReportId   String
+  researchReport     ResearchReport      @relation(fields: [researchReportId], references: [id], onDelete: Cascade)
+  status             ClientReportStatus  @default(GENERATING)
+  publicToken        String?             @unique
+  ctaUrl             String?
+  ctaLabel           String?
+  publishedVersionId String?             @unique
+  publishedVersion   ClientReportVersion? @relation("PublishedVersion", fields: [publishedVersionId], references: [id], onDelete: SetNull)
+  approvedById       String?
+  approvedBy         User?               @relation(fields: [approvedById], references: [id])
+  approvedAt         DateTime?
+  publishedAt        DateTime?
+  revokedAt          DateTime?
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+
+  versions ClientReportVersion[] @relation("ReportVersions")
+  events   ReportEvent[]
+
+  @@index([companyId])
+  @@index([status])
+}
+
+model ClientReportVersion {
+  id             String       @id @default(cuid())
+  clientReportId String
+  clientReport   ClientReport @relation("ReportVersions", fields: [clientReportId], references: [id], onDelete: Cascade)
+  versionNumber  Int
+  content        Json
+  changeNote     String
+  createdAt      DateTime     @default(now())
+
+  publishedAsVersion ClientReport? @relation("PublishedVersion")
+
+  @@unique([clientReportId, versionNumber])
+}
+
+enum ReportEventType {
+  VIEWED
+  CTA_CLICKED
+}
+
+// Deliberately minimal, non-invasive analytics — no IP address, no
+// user-agent fingerprinting, just what happened and when.
+model ReportEvent {
+  id             String          @id @default(cuid())
+  clientReportId String
+  clientReport   ClientReport    @relation(fields: [clientReportId], references: [id], onDelete: Cascade)
+  type           ReportEventType
+  createdAt      DateTime        @default(now())
+
+  @@index([clientReportId, createdAt])
 }

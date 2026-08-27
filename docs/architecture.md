@@ -121,9 +121,11 @@ agentic system/
         settings/
       api/                   route handlers, one folder per resource
       login/
+      report/[token]/        public, unauthenticated client report page (Phase 4)
     components/
       ui/                    design-system primitives
       dashboard/             cards, charts, tables shared across sections
+      client-report/         shared client-report renderer (dashboard preview + public page)
     server/
       services/              business logic per domain (leads, research, matching, outreach, ...)
       providers/             interfaces + adapters (AIProvider, EmailProvider, ...)

@@ -237,6 +237,100 @@ export function ResearchReportView({ report }: { report: ResearchReportRow }) {
       </div>
 
       <div className="rounded-lg border border-border p-4">
+        <h2 className="text-sm font-medium mb-3">
+          Recommended Solutions ({report.solutionMatches.length})
+        </h2>
+        {report.solutionMatches.length === 0 ? (
+          <p className="text-sm text-muted">
+            No confident match was found in the current Agent Inventory.
+          </p>
+        ) : (
+          <div className="flex flex-col gap-3">
+            {report.solutionMatches.map((m) => (
+              <div key={m.id} className="rounded-md border border-border p-3">
+                <div className="flex items-start justify-between gap-3">
+                  <p className="text-sm font-medium">
+                    {m.rank === 1 ? "Primary: " : "Alternative: "}
+                    {m.agent.name}
+                  </p>
+                  <span className="shrink-0 rounded-full bg-accent/10 text-accent px-2 py-0.5 text-[11px] font-medium">
+                    {m.matchScore}% match
+                  </span>
+                </div>
+                <p className="text-xs text-muted mt-1">{m.reasoning}</p>
+                {m.problem && (
+                  <p className="text-xs text-muted/80 mt-1">
+                    Addresses: {m.problem.statement}
+                  </p>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {report.salesIntelligence && (
+        <div className="rounded-lg border border-warning/30 bg-warning/5 p-4 flex flex-col gap-2">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-medium">Internal Sales Intelligence</h2>
+            <span className="text-[10px] uppercase tracking-wider text-warning font-medium">
+              Internal only — never shown to the client
+            </span>
+          </div>
+          <p className="text-sm">
+            <span className="text-muted">Opportunity score:</span>{" "}
+            <span className="font-medium">{report.salesIntelligence.opportunityScore}/100</span>
+          </p>
+          <p className="text-sm">
+            <span className="text-muted">Sales angle:</span> {report.salesIntelligence.salesAngle}
+          </p>
+          {report.salesIntelligence.primaryProblem && (
+            <p className="text-sm">
+              <span className="text-muted">Primary problem:</span>{" "}
+              {report.salesIntelligence.primaryProblem.statement}
+            </p>
+          )}
+          {report.salesIntelligence.secondaryProblem && (
+            <p className="text-sm">
+              <span className="text-muted">Secondary problem:</span>{" "}
+              {report.salesIntelligence.secondaryProblem.statement}
+            </p>
+          )}
+          <p className="text-sm">
+            <span className="text-muted">Recommended CTA:</span>{" "}
+            {report.salesIntelligence.recommendedCta}
+          </p>
+          {report.salesIntelligence.talkingPoints.length > 0 && (
+            <div>
+              <span className="text-sm text-muted">Talking points:</span>
+              <ul className="text-sm list-disc list-inside">
+                {report.salesIntelligence.talkingPoints.map((t, i) => (
+                  <li key={i}>{t}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {report.salesIntelligence.likelyObjections.length > 0 && (
+            <div>
+              <span className="text-sm text-muted">Likely objections:</span>
+              <ul className="text-sm list-disc list-inside">
+                {report.salesIntelligence.likelyObjections.map((o, i) => (
+                  <li key={i}>
+                    <span className="font-medium">{o.objection}</span> — {o.response}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {report.salesIntelligence.internalNotes && (
+            <p className="text-xs text-muted/80 border-t border-warning/20 pt-2">
+              {report.salesIntelligence.internalNotes}
+            </p>
+          )}
+        </div>
+      )}
+
+      <div className="rounded-lg border border-border p-4">
         <h2 className="text-sm font-medium mb-3">All Evidence ({report.evidence.length})</h2>
         {report.evidence.length === 0 ? (
           <p className="text-sm text-muted">No evidence recorded.</p>

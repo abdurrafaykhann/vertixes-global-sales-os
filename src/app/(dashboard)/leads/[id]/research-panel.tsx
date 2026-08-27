@@ -11,6 +11,8 @@ const STAGES = [
   { label: "AI analysis", threshold: 65 },
   { label: "Evidence collected", threshold: 78 },
   { label: "Problems identified", threshold: 90 },
+  { label: "Matching solutions", threshold: 94 },
+  { label: "Building sales intelligence", threshold: 97 },
   { label: "Research complete", threshold: 100 },
 ];
 

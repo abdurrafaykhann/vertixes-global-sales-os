@@ -94,22 +94,58 @@ approvedClaims (String[] — the only claims the AI is allowed to cite),
 mediaUrls (String[]), createdAt. Related to Agents via
 **AgentCaseStudy** join table.
 
-## Matching & strategy
+## Matching & strategy — implemented (Phase 4)
 
-**SolutionMatch** — id, companyId → Company, problemId → Problem,
-agentId → Agent, matchScore (0–100), reasoning, rank, createdAt.
+**SolutionMatch** — id, companyId → Company, researchReportId →
+ResearchReport, problemId? → Problem, agentId → Agent, matchScore
+(0–100), reasoning, rank, createdAt. The AI is only ever shown real,
+active `Agent` records and can only reference one by `slug`; an
+unrecognized slug is silently dropped rather than trusted, so a
+`SolutionMatch` row can never point at a product that doesn't exist.
 
-**SalesStrategy** — id, companyId → Company, primaryPainPoint, salesAngle,
-valueProposition, recommendedOffer, bestCta, objections (Json),
-createdAt.
+**SalesIntelligence** (renamed from the originally-planned
+`SalesStrategy` once built — same purpose) — id, researchReportId →
+ResearchReport (unique, one per report), opportunityScore (0–100),
+salesAngle, primaryProblemId?/secondaryProblemId? → Problem,
+recommendedCta, likelyObjections (Json `{objection, response}[]`),
+talkingPoints (Json string[]), internalNotes?, createdAt.
+**Internal-only** — never read by client report generation.
 
-**Opportunity** — id, companyId → Company (unique per active
-opportunity), opportunityScore, scoreBreakdown (Json: businessFit,
-problemSeverity, solutionFit, budgetPotential, evidenceConfidence,
-contactability — matches the weights in `workflows.md` §Prioritization),
-tier (`LOW`/`MEDIUM`/`HIGH`/`VERY_HIGH`), primarySolutionMatchId,
-secondarySolutionMatchId, salesStrategyId, websiteConceptId?, status,
-createdAt, updatedAt.
+**Opportunity** — not yet built (Phase 5). `SolutionMatch` and
+`SalesIntelligence` already exist per-`ResearchReport` today; Phase 5
+will add the `Opportunity` model to aggregate them with a weighted
+score and pipeline status, per `workflows.md` §Prioritization.
+
+## Client-facing reports — implemented (Phase 4)
+
+**ClientReport** — id, companyId → Company, researchReportId →
+ResearchReport, status (`GENERATING`/`PENDING_APPROVAL`/`APPROVED`/
+`PUBLISHED`/`ARCHIVED` — the UI shows the absence of a row as
+"NOT_GENERATED"), publicToken? (unique, cryptographically random,
+only meaningful once published), ctaUrl?/ctaLabel? (from
+`CLIENT_REPORT_CTA_URL`/`CLIENT_REPORT_CTA_LABEL` env config),
+publishedVersionId? → ClientReportVersion (unique — which version is
+currently live), approvedById? → User, approvedAt?, publishedAt?,
+revokedAt?, createdAt, updatedAt.
+
+**ClientReportVersion** — id, clientReportId → ClientReport,
+versionNumber, content (Json — validated against
+`clientReportContentSchema`, see agent-system.md §Client-facing
+allowlist), changeNote (e.g. "Generated from research", "Edited",
+"Regenerated after additional research"), createdAt. Versions are
+never deleted or overwritten — editing or regenerating always creates
+a new row, so prior drafts stay available for audit.
+
+**ReportEvent** — id, clientReportId → ClientReport, type
+(`VIEWED`/`CTA_CLICKED`), createdAt. Deliberately minimal analytics —
+no IP address, no user-agent, no fingerprinting.
+
+No separate `ReportApproval` model was added: approval/publish/revoke
+state lives directly on `ClientReport` (`approvedById`/`approvedAt`/
+`publishedAt`/`revokedAt`), and every transition is also logged to the
+existing `Activity` timeline (`CLIENT_REPORT_GENERATED`/`_APPROVED`/
+`_PUBLISHED`/`_REVOKED`) — reusing what Phase 2 already built rather
+than duplicating an audit trail.
 
 ## Outreach & conversation
 

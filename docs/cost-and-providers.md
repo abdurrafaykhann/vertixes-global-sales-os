@@ -18,10 +18,10 @@ see `implementation-plan.md` for which phase introduces each row.
 |---|---|
 | **Purpose** | Runs every AI task in the pipeline (research, problem discovery, matching, outreach copy, conversation classification). |
 | **Free option** | **Ollama**, self-hosted (https://ollama.com). Run `ollama pull llama3.1`, no API key, no per-token cost. Used automatically when reachable — see `getAIProvider()` in `src/server/providers/get-ai-provider.ts`. |
-| **Free option limitations** | Local open models (Llama 3.1, Mistral, etc.) are noticeably weaker than frontier hosted models at structured extraction, nuanced sales copy, and long-context research synthesis. Needs a machine with enough RAM/VRAM to run the model at usable speed. |
+| **Free option limitations** | Local open models (Llama 3.1, Mistral, etc.) are noticeably weaker than frontier hosted models at structured extraction, nuanced sales copy, and long-context research synthesis. Needs a machine with enough RAM/VRAM to run the model at usable speed. Confirmed in practice with `llama3.2:3b` on CPU: each pipeline call took 1-3+ minutes, a full research run took ~6-9 minutes, and early attempts needed prompt fixes to stop it from mislabeling neutral facts as "problems" and to keep confidence scores on a correct 0-100 scale (see implementation-plan.md Phase 4). A larger/paid model would likely need less of this correction. |
 | **Paid option** | OpenAI (`gpt-4.1`-class) or Anthropic (Claude) hosted APIs. |
 | **Estimated paid cost** | Roughly $0.50–$5 per 1M tokens depending on model tier; a full research+problem+strategy+outreach pass on one lead is a few thousand tokens, so pennies per lead at hosted-API rates — but it scales with lead volume, unlike Ollama. |
-| **Current status** | `OllamaProvider`, `OpenAIProvider`, `AnthropicProvider` all implemented. None called yet — Phase 4 is the first phase that actually invokes AI. |
+| **Current status** | All three providers implemented and exercised live end-to-end with Ollama (`llama3.2:3b`, CPU-only) in Phase 4 — research, problem discovery, solution matching, sales intelligence, and client-report generation all ran successfully against a real company. Two real reliability fixes came out of that: `OllamaProvider` now passes a real JSON Schema (`format`) instead of the bare `"json"` string, since small local models otherwise drift from the requested structure; and its request timeout is 12 minutes, not a few seconds, since CPU-only inference on a multi-call pipeline genuinely takes minutes per call and this runs as a background job. |
 | **Required config** | None for Ollama (just install + run it). `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` only if you opt into a paid provider. |
 | **Replaceability** | Full — `AI_PROVIDER` env var or auto-detection picks the implementation; no call site imports a vendor SDK directly. |
 
@@ -115,6 +115,19 @@ see `implementation-plan.md` for which phase introduces each row.
 | **Current status** | Interface planned for Phase 4/8; local disk is the default and current status shows "Free" in Settings. |
 | **Required config** | None for local. `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_REGION` placeholders exist for later. |
 | **Replaceability** | Interface swap point, not yet built (no storage writes exist before Phase 4). |
+
+## PDF / Document Export
+
+| | |
+|---|---|
+| **Purpose** | Lets a client report be saved/printed as a polished PDF. |
+| **Free option** | The browser's native print-to-PDF, via a print-optimized stylesheet on the public report page and a "Print / Save as PDF" button (`window.print()`). Zero dependencies, zero cost, works in every browser. |
+| **Free option limitations** | Pagination/pixel-perfect layout control is weaker than a dedicated rendering pipeline; the visitor (or Vertixes staff previewing) triggers it manually rather than the server generating a file automatically. |
+| **Paid-adjacent option** | A headless-browser rendering pipeline (Puppeteer/Playwright — both free/open-source, but a much heavier dependency and more infrastructure to run reliably) for server-generated, downloadable PDF files. |
+| **Estimated cost** | $0 either way — Puppeteer/Playwright are free; the only "cost" is added complexity/deploy weight, not money. |
+| **Current status** | Print-based export implemented (Phase 4 — Reports). |
+| **Required config** | None. |
+| **Replaceability** | Swapping in server-side PDF generation later only touches the report page's export button — the underlying report content/data model doesn't change. |
 
 ## Vector Search
 

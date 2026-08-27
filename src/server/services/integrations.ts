@@ -80,5 +80,13 @@ export function getIntegrationStatuses(): IntegrationStatusRow[] {
       requiredFromPhase: "Phase 7 — Meetings",
       cost: "free",
     },
+    {
+      type: "OTHER",
+      name: "Client report CTA",
+      envVars: ["CLIENT_REPORT_CTA_URL", "CLIENT_REPORT_CTA_LABEL"],
+      configured: has(process.env.CLIENT_REPORT_CTA_URL),
+      requiredFromPhase: "Phase 4 — Client Reports",
+      cost: "free",
+    },
   ];
 }

@@ -47,6 +47,34 @@ export interface WebsiteAuditRow {
   methodologyNote: string | null;
 }
 
+export interface SolutionMatchRow {
+  id: string;
+  matchScore: number;
+  reasoning: string;
+  rank: number;
+  agent: {
+    id: string;
+    name: string;
+    category: string;
+    description: string;
+    capabilities: string[];
+    demoUrl: string | null;
+  };
+  problem: { id: string; statement: string } | null;
+}
+
+export interface SalesIntelligenceRow {
+  id: string;
+  opportunityScore: number;
+  salesAngle: string;
+  recommendedCta: string;
+  likelyObjections: { objection: string; response: string }[];
+  talkingPoints: string[];
+  internalNotes: string | null;
+  primaryProblem: { id: string; statement: string } | null;
+  secondaryProblem: { id: string; statement: string } | null;
+}
+
 export interface ResearchReportRow {
   id: string;
   summary: string | null;
@@ -64,4 +92,6 @@ export interface ResearchReportRow {
   websiteAudit: WebsiteAuditRow | null;
   evidence: EvidenceRow[];
   problems: ProblemRow[];
+  solutionMatches: SolutionMatchRow[];
+  salesIntelligence: SalesIntelligenceRow | null;
 }

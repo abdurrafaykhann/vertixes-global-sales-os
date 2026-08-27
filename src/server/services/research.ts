@@ -12,6 +12,8 @@ import {
   getWorkflowRun,
   updateWorkflowRun,
 } from "./workflow-runs";
+import { ensureSolutionMatches } from "./solution-matching";
+import { ensureSalesIntelligence } from "./sales-intelligence";
 import type { Prisma } from "@prisma/client";
 
 const MAX_PAGE_TEXT_CHARS = 6000;
@@ -237,6 +239,9 @@ async function runResearchPipeline(jobId: string) {
     "Never invent facts. If something cannot be determined from the given content, add it to `unknowns`",
     "instead of guessing. Every entry in `keyEvidenceStatements` must be a specific claim that is",
     "actually supported by the provided page content, with the exact sourceUrl it came from.",
+    "researchConfidence and every evidence confidence must be an integer from 0 to 100, where 100",
+    "means completely certain and 0 means pure guesswork — e.g. a fact stated directly on the",
+    "homepage should be around 90-100, not a small number like 5 or 8.",
     "Respond with JSON matching the given schema only.",
   ].join(" ");
 
@@ -327,13 +332,27 @@ async function runResearchPipeline(jobId: string) {
 
   const problemSystemPrompt = [
     "You are a business problem-discovery analyst. Given research evidence about a company, identify",
-    "genuine operational, sales, customer-support, automation, or website problems — ONLY if the",
-    "evidence actually supports them. Do NOT invent problems to justify selling something.",
-    "If no problem is well-supported, return an empty problems array.",
+    "genuine operational, sales, customer-support, automation, or website PROBLEMS — meaning friction,",
+    "inefficiency, manual/repetitive work, or a missed opportunity. ONLY if the evidence actually",
+    "supports them. Do NOT invent problems to justify selling something.",
+    "",
+    "A problem statement must NOT simply restate a fact from the evidence. A neutral fact by itself",
+    "('the site has a contact form', 'they offer nationwide shipping', 'the homepage title is X') is",
+    "NOT a problem — do not include it. Only include something that describes an actual inefficiency,",
+    "risk, or gap. Example of what NOT to output: statement='Nationwide shipping is available' (this",
+    "is just a fact, not a problem). Example of a VALID problem: statement='Orders appear to be taken",
+    "by phone with no automated confirmation, which likely means staff time spent on manual order",
+    "entry and a higher risk of errors' (this identifies actual friction, grounded in evidence that",
+    "phone ordering exists).",
+    "",
+    "If no problem is well-supported, return an empty problems array — that is a correct, expected",
+    "result, not a failure.",
     "Every problem must cite the evidence indexes (from the numbered list given) that support it.",
     "Classify confidence honestly: CONFIRMED_OBSERVATION only for something directly stated in the",
     "evidence, STRONG_INFERENCE for a well-supported deduction, WEAK_INFERENCE for a plausible but",
-    "thin guess. Respond with JSON matching the given schema only.",
+    "thin guess. The confidence field must be an integer from 0 to 100 (100 = certain), matching the",
+    "tier — e.g. CONFIRMED_OBSERVATION should usually be 80-100, not a small number like 6 or 8.",
+    "Respond with JSON matching the given schema only.",
   ].join(" ");
 
   const problemUserMessage = [
@@ -376,6 +395,23 @@ async function runResearchPipeline(jobId: string) {
           })),
         });
       }
+    }
+
+    await updateWorkflowRun(jobId, { currentStage: "Matching solutions", progress: 94 });
+    try {
+      await ensureSolutionMatches(company.id, report.id);
+    } catch (err) {
+      // Best-effort enrichment — a failure here doesn't invalidate the
+      // research itself, it just means Recommended Solutions is empty
+      // until retried (e.g. from the client-report generation flow).
+      console.error(`Solution matching failed for research report ${report.id}:`, err);
+    }
+
+    await updateWorkflowRun(jobId, { currentStage: "Building sales intelligence", progress: 97 });
+    try {
+      await ensureSalesIntelligence(report.id);
+    } catch (err) {
+      console.error(`Sales intelligence generation failed for research report ${report.id}:`, err);
     }
 
     await updateWorkflowRun(jobId, {

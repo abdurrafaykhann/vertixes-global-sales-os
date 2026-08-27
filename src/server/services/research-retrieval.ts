@@ -11,6 +11,13 @@ export async function getLatestResearchBundle(companyId: string) {
         orderBy: { confidence: "desc" },
         include: { evidence: { include: { evidence: true } } },
       },
+      solutionMatches: {
+        orderBy: { rank: "asc" },
+        include: { agent: true, problem: true },
+      },
+      salesIntelligence: {
+        include: { primaryProblem: true, secondaryProblem: true },
+      },
     },
   });
 

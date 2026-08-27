@@ -85,6 +85,67 @@ responses, fix errors — only then move on.
   of fabricated data; confirmed retry works after a forced failure.
   See the Phase 4 commit message for the exact scenario tested.
 
+### Phase 4 addendum — Report system (Internal + Client-facing) — done
+- `SolutionMatch` and `SalesIntelligence` (internal-only) now generate
+  automatically as the last two stages of the research pipeline.
+- New client-facing sales asset: `ClientReport` / `ClientReportVersion`
+  / `ReportEvent`, generated from a strict allowlist schema
+  (`clientReportContentSchema`) that has no field for confidence
+  scores, sales strategy, or internal notes — see agent-system.md
+  §6a and workflows.md §Client report approval flow.
+- Full approval workflow: generate → preview/edit/regenerate →
+  approve → publish → private `/report/[token]` URL → revoke, with
+  every version kept for audit and every state transition logged to
+  the existing `Activity` timeline.
+- PDF/print export uses the browser's native print (no new dependency
+  — free-first): the public report page has print-optimized styling
+  and a "Print / Save as PDF" button; a headless-browser PDF pipeline
+  (e.g. Puppeteer) remains a documented future upgrade if a pixel-exact
+  export is ever needed (see cost-and-providers.md).
+- Minimal, non-invasive view/CTA-click analytics shown on the lead page
+  only — never exposed to the prospect.
+- **Exit check — verified with one real, non-demo company** (Russ &
+  Daughters, a real NYC business, added as a real lead with its real
+  public website `russanddaughters.com` — not seeded/fabricated data):
+  research produced a real `ResearchReport` + `WebsiteAudit` (65/100,
+  real category scores) + evidence with real source URLs; Problem
+  Discovery found 3 genuinely evidence-grounded problems (e.g. "orders
+  appear to be taken by phone with no automated confirmation...");
+  Solution Matching ranked 3 real `Agent` records with honest
+  reasoning; Sales Intelligence produced internal-only strategy;
+  `[Generate Client Report]` produced a polished client-facing draft
+  citing a real approved `CaseStudy` claim; edited it (new version),
+  approved it, published it — private URL live and rendering correctly
+  **unauthenticated**; confirmed via both the rendered page and the raw
+  JSON that no internal field (confidence scores, sales angle, tier,
+  objections, internal notes, opportunity score) appears anywhere on
+  the client side; clicked the CTA and confirmed it tracked as a real
+  `ReportEvent` (view count and CTA click both showed correctly on the
+  lead page); revoked the report and confirmed the same token
+  immediately 404s, identically to a token that never existed; re-
+  published the same version without needing re-approval.
+- **Real bugs found and fixed during this verification** (not merely
+  "it compiled"): (1) the local model's JSON often didn't match the
+  research schema at all — fixed by switching `OllamaProvider` from
+  the bare `format: "json"` to passing the actual JSON Schema (via
+  zod's native `toJSONSchema()`) for real constrained decoding; (2) a
+  5-minute request timeout was too tight for a slower pipeline stage on
+  CPU-only inference and silently aborted solution matching — raised to
+  12 minutes, appropriate since this runs as a background job, not a
+  synchronous wait; (3) Problem Discovery initially mislabeled neutral
+  facts as "problems" with 100% confidence — fixed with an explicit
+  prompt example distinguishing a fact from a problem; (4) confidence/
+  score fields came back on a 0-10-ish scale instead of 0-100 — fixed
+  by stating the scale explicitly with examples in every relevant
+  prompt; (5) the client-report AI hallucinated a plausible-looking but
+  wrong `reportDate` ("2023-12-15") — fixed by never trusting the model
+  for objective facts the app already knows (`companyName`/
+  `reportDate` are now always server-set, not AI-generated); (6) the
+  "Re-publish" action for a revoked report called the same
+  `publishClientReport` function, which only accepted `APPROVED` status
+  — fixed to also accept `ARCHIVED`, since revoking doesn't invalidate
+  a prior approval.
+
 ## Phase 5 — Opportunity Engine
 - `SolutionMatch`, `SalesStrategy`, `Opportunity` tables.
 - Solution Matching Agent (against live Agent inventory), Sales

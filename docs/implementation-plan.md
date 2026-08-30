@@ -1,5 +1,9 @@
 # Implementation Plan — Vertixes Global AI Sales & Agency OS
 
+_Deployment: Vercel project is connected to GitHub
+(abdurrafaykhann/vertixes-global-sales-system) — a push to `master`
+now triggers an automatic production deployment._
+
 Build order is fixed: do not start a later phase until the previous one
 runs, is tested, and its data operations/UI are verified. Each phase ends
 with: run the app, exercise the feature, check DB rows, check API

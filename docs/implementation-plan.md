@@ -443,8 +443,30 @@ Phase 10 scope, but fixed in the same pass:
   actually been implemented.
 
 ## Cross-cutting, addressed as encountered (not a separate phase)
-- Global search (§31) — not yet added.
-- AI Command Center (§32) — not yet added.
+- **Global search (§31) — done.** `server/services/search.ts`: bounded
+  substring search across Leads (by company name/domain/contact
+  name/email), Agents, Case Studies, and Campaigns — each result links
+  straight to the real record (Agents/Case Studies link to their list
+  page since neither has a per-item detail route). Lives in the Topbar
+  (`components/dashboard/global-search.tsx`), debounced, grouped by
+  type. Verified live: searching "Russ" correctly matched and
+  navigated to the real Russ & Daughters lead.
+- **AI Command Center (§32) — done.** A free-text instruction is
+  parsed by AI into one of exactly two real, already-existing bulk
+  actions (Research, Qualify) plus a Lead filter — never a fabricated
+  new capability; "unsupported" is a first-class, expected result for
+  anything else (verified live: "send an email to every lead" was
+  correctly rejected as unsupported, not forced onto Research/Qualify).
+  Critically, nothing executes on the AI's parse alone — it always
+  shows the exact matching leads first and requires a manual confirm
+  click (`/api/command` previews, `/api/command/execute` runs), the
+  same human-in-the-loop pattern used everywhere else in this app.
+  Found in testing: the local Ollama model sometimes left a mentioned
+  filter (e.g. "no website") as null instead of `false` — a real
+  small-model accuracy limitation, not a code bug — which is exactly
+  why the preview-before-execute step exists; it caught this and
+  showed the true (correct) match list before anything ran. Lives as a
+  card on `/overview`.
 - Daily Briefing (§33) — done, see Overview above.
 
 ## Environment & config requirements (surfaced in Settings, not hidden)

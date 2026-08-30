@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { signOut } from "next-auth/react";
+import { GlobalSearch } from "./global-search";
 
 export function Topbar({ userName }: { userName: string }) {
   const [theme, setTheme] = useState<"light" | "dark" | null>(null);
@@ -24,7 +25,10 @@ export function Topbar({ userName }: { userName: string }) {
 
   return (
     <header className="h-14 shrink-0 border-b border-border flex items-center justify-between px-5">
-      <div className="text-sm text-muted">Internal Sales &amp; Agency OS</div>
+      <div className="flex items-center gap-4">
+        <span className="text-sm text-muted hidden lg:inline">Internal Sales &amp; Agency OS</span>
+        <GlobalSearch />
+      </div>
       <div className="flex items-center gap-3">
         <button
           onClick={toggleTheme}

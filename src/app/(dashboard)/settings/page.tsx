@@ -1,6 +1,10 @@
 import { getIntegrationStatuses } from "@/server/services/integrations";
 import { PageShell } from "@/components/dashboard/page-shell";
 import { DemoDataControls } from "./demo-data-controls";
+import { OpportunityScoringControls } from "./opportunity-scoring-controls";
+import { GooglePlacesControls } from "./google-places-controls";
+import { OutreachControls } from "./outreach-controls";
+import { ConversationControls } from "./conversation-controls";
 
 export default function SettingsPage() {
   const integrations = getIntegrationStatuses();
@@ -67,6 +71,10 @@ export default function SettingsPage() {
         costs, its free alternative, and how to swap providers later.
       </p>
 
+      <OpportunityScoringControls />
+      <GooglePlacesControls />
+      <OutreachControls />
+      <ConversationControls />
       <DemoDataControls />
     </PageShell>
   );

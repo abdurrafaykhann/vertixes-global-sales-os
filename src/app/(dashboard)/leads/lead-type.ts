@@ -4,6 +4,7 @@ export interface LeadRow {
   leadScore: number | null;
   websiteScore: number | null;
   aiOpportunityScore: number | null;
+  websiteOpportunityTier: "NONE" | "LOW" | "MEDIUM" | "HIGH";
   researchStatus: string;
   sourceType: "N8N" | "CSV" | "MANUAL";
   createdAt: string;
@@ -12,9 +13,20 @@ export interface LeadRow {
     id: string;
     name: string;
     domain: string | null;
+    website: string | null;
     industry: string | null;
     location: string | null;
     isDemo: boolean;
-    contacts: { id: string; name: string; email: string | null }[];
+    contacts: {
+      id: string;
+      name: string;
+      jobTitle: string | null;
+      email: string | null;
+      phone: string | null;
+      linkedinUrl: string | null;
+      facebookUrl: string | null;
+      instagramUrl: string | null;
+      seniority: "DECISION_MAKER" | "TEAM_MEMBER" | "UNKNOWN";
+    }[];
   };
 }

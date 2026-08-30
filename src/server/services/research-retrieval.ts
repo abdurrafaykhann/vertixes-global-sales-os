@@ -24,6 +24,18 @@ export async function getLatestResearchBundle(companyId: string) {
   return report;
 }
 
+/** Cross-lead rollup for the /research list page — most recent report per company, newest first. */
+export async function listResearchReports() {
+  return db.researchReport.findMany({
+    orderBy: { createdAt: "desc" },
+    include: {
+      company: { include: { leads: { orderBy: { createdAt: "desc" }, take: 1 } } },
+      problems: { select: { id: true } },
+      websiteAudit: { select: { overallScore: true } },
+    },
+  });
+}
+
 export async function listWorkflowRunsForLead(leadId: string) {
   return db.workflowRun.findMany({
     where: { leadId },

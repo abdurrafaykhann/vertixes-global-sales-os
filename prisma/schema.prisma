@@ -20,11 +20,13 @@ model User {
   role         UserRole @default(ADMIN)
   createdAt    DateTime @default(now())
 
-  settingsUpdated Settings[]  @relation("SettingsUpdatedBy")
-  auditLogs       AuditLog[]
-  campaigns       Campaign[]
+  settingsUpdated       Settings[]     @relation("SettingsUpdatedBy")
+  auditLogs             AuditLog[]
+  campaigns             Campaign[]
   approvedClientReports ClientReport[]
-  importBatches   ImportBatch[]
+  importBatches         ImportBatch[]
+  approvedOutreach      Outreach[]
+  sentMessages          Message[]
 }
 
 enum IntegrationType {
@@ -60,12 +62,12 @@ model Integration {
 // Singleton-style key/value settings (scoring weights, autonomy level,
 // sending limits, per-task AI model routing, etc).
 model Settings {
-  id        String   @id @default(cuid())
-  key       String   @unique
-  value     Json
+  id          String   @id @default(cuid())
+  key         String   @unique
+  value       Json
   updatedById String?
-  updatedBy   User?  @relation("SettingsUpdatedBy", fields: [updatedById], references: [id])
-  updatedAt DateTime @updatedAt
+  updatedBy   User?    @relation("SettingsUpdatedBy", fields: [updatedById], references: [id])
+  updatedAt   DateTime @updatedAt
 }
 
 // Every approval, send, and autonomous AI action is logged here.
@@ -113,22 +115,43 @@ model Company {
   workflowRuns    WorkflowRun[]
   solutionMatches SolutionMatch[]
   clientReports   ClientReport[]
+  opportunities   Opportunity[]
+  outreaches      Outreach[]
+  conversations   Conversation[]
+  websiteConcepts WebsiteConcept[]
+  meetings        Meeting[]
 
   @@index([isDemo])
 }
 
+enum ContactSeniority {
+  DECISION_MAKER
+  TEAM_MEMBER
+  UNKNOWN
+}
+
 model Contact {
-  id           String   @id @default(cuid())
-  companyId    String
-  company      Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  name         String
-  jobTitle     String?
-  email        String?
-  phone        String?
-  linkedinUrl  String?
-  sourceUrl    String?
-  isVerified   Boolean  @default(false)
-  createdAt    DateTime @default(now())
+  id                 String           @id @default(cuid())
+  companyId          String
+  company            Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name               String
+  jobTitle           String?
+  email              String?
+  phone              String?
+  linkedinUrl        String?
+  facebookUrl        String?
+  instagramUrl       String?
+  sourceUrl          String?
+  isVerified         Boolean          @default(false)
+  // AI-assessed from name/jobTitle only — UNKNOWN whenever there's no
+  // real named contact on file (e.g. a "General Contact" placeholder).
+  // Never guessed from company data alone. See lead-qualification.ts.
+  seniority          ContactSeniority @default(UNKNOWN)
+  seniorityReasoning String?
+  createdAt          DateTime         @default(now())
+
+  outreaches    Outreach[]
+  conversations Conversation[]
 
   @@index([companyId])
   @@index([email])
@@ -142,21 +165,58 @@ enum CampaignStatus {
 }
 
 model Campaign {
-  id                String         @id @default(cuid())
-  name              String
-  industry          String
-  location          String
-  companySizeRange  String?
-  opportunityFocus  String?
-  targetLeadCount   Int            @default(0)
-  status            CampaignStatus @default(DRAFT)
-  isDemo            Boolean        @default(false)
-  createdById       String?
-  createdBy         User?          @relation(fields: [createdById], references: [id])
-  createdAt         DateTime       @default(now())
+  id               String         @id @default(cuid())
+  name             String
+  industry         String
+  location         String
+  companySizeRange String?
+  opportunityFocus String?
+  targetLeadCount  Int            @default(0)
+  status           CampaignStatus @default(DRAFT)
+  isDemo           Boolean        @default(false)
+  createdById      String?
+  createdBy        User?          @relation(fields: [createdById], references: [id])
+  createdAt        DateTime       @default(now())
 
-  leads        Lead[]
+  leads         Lead[]
   importBatches ImportBatch[]
+  discoveryJobs DiscoveryJob[]
+}
+
+enum DiscoveryJobStatus {
+  RUNNING
+  DISCOVERY_STARTED
+  SEARCHING
+  COLLECTING_RESULTS
+  CLEANING_DATA
+  VALIDATING
+  SENDING_RESULTS
+  COMPLETED
+  PARTIAL
+  FAILED
+}
+
+// Tracks an external (n8n) lead-discovery job's progress. n8n remains
+// the orchestrator/executor — this table exists so the dashboard can
+// show job status, the same way WorkflowRun tracks a research job and
+// ImportBatch tracks a CSV import. PostgreSQL stays the source of
+// truth; n8n never writes leads here directly, only through the
+// shared lead-ingestion layer via /api/lead-ingestion.
+model DiscoveryJob {
+  id             String             @id @default(cuid())
+  externalJobId  String             @unique
+  campaignId     String?
+  campaign       Campaign?          @relation(fields: [campaignId], references: [id])
+  status         DiscoveryJobStatus @default(RUNNING)
+  stage          String?
+  sourceProvider String?
+  target         Json?
+  statistics     Json?
+  errorMessage   String?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  @@index([status])
 }
 
 enum LeadStatus {
@@ -174,6 +234,16 @@ enum LeadStatus {
   LOST
 }
 
+// Deterministic (not AI-guessed) — computed from real signals only: no
+// website on file, or a website that could not be reached, or a low
+// WebsiteAudit.overallScore. See server/services/website-opportunity.ts.
+enum WebsiteOpportunityTier {
+  NONE
+  LOW
+  MEDIUM
+  HIGH
+}
+
 enum ResearchStatus {
   PENDING
   RUNNING
@@ -188,27 +258,33 @@ enum LeadSourceType {
 }
 
 model Lead {
-  id                 String         @id @default(cuid())
-  companyId          String
-  company            Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  campaignId         String?
-  campaign           Campaign?      @relation(fields: [campaignId], references: [id])
-  status             LeadStatus     @default(NEW)
-  leadScore          Int?
-  websiteScore       Int?
-  aiOpportunityScore Int?
-  researchStatus     ResearchStatus @default(PENDING)
-  sourceType         LeadSourceType @default(MANUAL)
-  sourceName         String?
-  externalId         String?
-  notes              String?
-  importBatchId      String?
-  importBatch        ImportBatch?   @relation(fields: [importBatchId], references: [id])
-  createdAt          DateTime       @default(now())
-  updatedAt          DateTime       @updatedAt
+  id                     String                 @id @default(cuid())
+  companyId              String
+  company                Company                @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  campaignId             String?
+  campaign               Campaign?              @relation(fields: [campaignId], references: [id])
+  status                 LeadStatus             @default(NEW)
+  leadScore              Int?
+  websiteScore           Int?
+  aiOpportunityScore     Int?
+  websiteOpportunityTier WebsiteOpportunityTier @default(NONE)
+  researchStatus         ResearchStatus         @default(PENDING)
+  sourceType             LeadSourceType         @default(MANUAL)
+  sourceName             String?
+  externalId             String?
+  notes                  String?
+  importBatchId          String?
+  importBatch            ImportBatch?           @relation(fields: [importBatchId], references: [id])
+  createdAt              DateTime               @default(now())
+  updatedAt              DateTime               @updatedAt
 
-  activities   Activity[]
-  workflowRuns WorkflowRun[]
+  activities      Activity[]
+  workflowRuns    WorkflowRun[]
+  opportunities   Opportunity[]
+  outreaches      Outreach[]
+  conversations   Conversation[]
+  websiteConcepts WebsiteConcept[]
+  meetings        Meeting[]
 
   @@unique([companyId, campaignId])
   @@index([status])
@@ -264,19 +340,34 @@ enum ActivityType {
   LEAD_DISCOVERED
   LEAD_ADDED
   LEAD_IMPORTED
+  LEAD_QUALIFIED
   STATUS_CHANGED
   RESEARCH_STARTED
   RESEARCH_COMPLETED
   RESEARCH_FAILED
   OPPORTUNITY_IDENTIFIED
+  OUTREACH_DRAFTED
+  OUTREACH_APPROVED
+  OUTREACH_REJECTED
   OUTREACH_SENT
+  OUTREACH_FAILED
+  FOLLOWUP_SENT
+  FOLLOWUP_FAILED
+  FOLLOWUP_STOPPED
   REPLY_RECEIVED
+  CONVERSATION_ESCALATED
+  AI_RESPONSE_DRAFTED
+  AI_RESPONSE_SENT
   MEETING_BOOKED
   NOTE
   CLIENT_REPORT_GENERATED
   CLIENT_REPORT_APPROVED
   CLIENT_REPORT_PUBLISHED
   CLIENT_REPORT_REVOKED
+  DISCOVERY_JOB_COMPLETED
+  DISCOVERY_JOB_FAILED
+  WEBSITE_CONCEPT_GENERATED
+  WEBSITE_CONCEPT_FAILED
 }
 
 model Activity {
@@ -362,6 +453,8 @@ model ResearchReport {
   solutionMatches   SolutionMatch[]
   salesIntelligence SalesIntelligence?
   clientReports     ClientReport[]
+  opportunity       Opportunity?
+  websiteConcepts   WebsiteConcept[]
 
   @@index([companyId, createdAt])
 }
@@ -403,17 +496,17 @@ enum EvidenceSourceType {
 // should trace back to one of these — this is how the system shows
 // "why" it reached a conclusion instead of just asserting it.
 model Evidence {
-  id               String              @id @default(cuid())
+  id               String             @id @default(cuid())
   researchReportId String?
-  researchReport   ResearchReport?     @relation(fields: [researchReportId], references: [id], onDelete: Cascade)
+  researchReport   ResearchReport?    @relation(fields: [researchReportId], references: [id], onDelete: Cascade)
   websiteAuditId   String?
-  websiteAudit     WebsiteAudit?       @relation(fields: [websiteAuditId], references: [id], onDelete: Cascade)
+  websiteAudit     WebsiteAudit?      @relation(fields: [websiteAuditId], references: [id], onDelete: Cascade)
   statement        String
   sourceUrl        String?
   sourceType       EvidenceSourceType
   confidence       Int
   section          String?
-  capturedAt       DateTime            @default(now())
+  capturedAt       DateTime           @default(now())
 
   problems ProblemEvidence[]
 
@@ -440,8 +533,8 @@ model Problem {
   confidenceTier   ProblemConfidenceTier
   createdAt        DateTime              @default(now())
 
-  evidence        ProblemEvidence[]
-  solutionMatches SolutionMatch[]
+  evidence                      ProblemEvidence[]
+  solutionMatches               SolutionMatch[]
   primaryForSalesIntelligence   SalesIntelligence[] @relation("PrimaryProblem")
   secondaryForSalesIntelligence SalesIntelligence[] @relation("SecondaryProblem")
 
@@ -533,19 +626,21 @@ model AgentCaseStudy {
 // Never references an agent that doesn't exist in Agent — the AI can
 // only choose among agents actually passed into its prompt.
 model SolutionMatch {
-  id               String   @id @default(cuid())
+  id               String         @id @default(cuid())
   companyId        String
-  company          Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  company          Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
   researchReportId String
   researchReport   ResearchReport @relation(fields: [researchReportId], references: [id], onDelete: Cascade)
   problemId        String?
-  problem          Problem? @relation(fields: [problemId], references: [id], onDelete: SetNull)
+  problem          Problem?       @relation(fields: [problemId], references: [id], onDelete: SetNull)
   agentId          String
-  agent            Agent    @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  agent            Agent          @relation(fields: [agentId], references: [id], onDelete: Cascade)
   matchScore       Int
   reasoning        String
   rank             Int
-  createdAt        DateTime @default(now())
+  createdAt        DateTime       @default(now())
+
+  primaryForOpportunity Opportunity[]
 
   @@index([companyId])
   @@index([researchReportId])
@@ -556,20 +651,20 @@ model SolutionMatch {
 // which is generated from an explicit allowlist that excludes this
 // entire model.
 model SalesIntelligence {
-  id                String   @id @default(cuid())
-  researchReportId  String   @unique
-  researchReport    ResearchReport @relation(fields: [researchReportId], references: [id], onDelete: Cascade)
-  opportunityScore  Int
-  salesAngle        String
-  primaryProblemId  String?
-  primaryProblem    Problem? @relation("PrimaryProblem", fields: [primaryProblemId], references: [id], onDelete: SetNull)
+  id                 String         @id @default(cuid())
+  researchReportId   String         @unique
+  researchReport     ResearchReport @relation(fields: [researchReportId], references: [id], onDelete: Cascade)
+  opportunityScore   Int
+  salesAngle         String
+  primaryProblemId   String?
+  primaryProblem     Problem?       @relation("PrimaryProblem", fields: [primaryProblemId], references: [id], onDelete: SetNull)
   secondaryProblemId String?
-  secondaryProblem  Problem? @relation("SecondaryProblem", fields: [secondaryProblemId], references: [id], onDelete: SetNull)
-  recommendedCta    String
-  likelyObjections  Json
-  talkingPoints     Json
-  internalNotes     String?
-  createdAt         DateTime @default(now())
+  secondaryProblem   Problem?       @relation("SecondaryProblem", fields: [secondaryProblemId], references: [id], onDelete: SetNull)
+  recommendedCta     String
+  likelyObjections   Json
+  talkingPoints      Json
+  internalNotes      String?
+  createdAt          DateTime       @default(now())
 }
 
 enum ClientReportStatus {
@@ -587,24 +682,24 @@ enum ClientReportStatus {
 // structurally impossible to include because the generation schema has
 // no fields for them, not because of a filter applied afterward.
 model ClientReport {
-  id                 String              @id @default(cuid())
+  id                 String               @id @default(cuid())
   companyId          String
-  company            Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  company            Company              @relation(fields: [companyId], references: [id], onDelete: Cascade)
   researchReportId   String
-  researchReport     ResearchReport      @relation(fields: [researchReportId], references: [id], onDelete: Cascade)
-  status             ClientReportStatus  @default(GENERATING)
-  publicToken        String?             @unique
+  researchReport     ResearchReport       @relation(fields: [researchReportId], references: [id], onDelete: Cascade)
+  status             ClientReportStatus   @default(GENERATING)
+  publicToken        String?              @unique
   ctaUrl             String?
   ctaLabel           String?
-  publishedVersionId String?             @unique
+  publishedVersionId String?              @unique
   publishedVersion   ClientReportVersion? @relation("PublishedVersion", fields: [publishedVersionId], references: [id], onDelete: SetNull)
   approvedById       String?
-  approvedBy         User?               @relation(fields: [approvedById], references: [id])
+  approvedBy         User?                @relation(fields: [approvedById], references: [id])
   approvedAt         DateTime?
   publishedAt        DateTime?
   revokedAt          DateTime?
-  createdAt          DateTime            @default(now())
-  updatedAt          DateTime            @updatedAt
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
 
   versions ClientReportVersion[] @relation("ReportVersions")
   events   ReportEvent[]
@@ -642,4 +737,307 @@ model ReportEvent {
   createdAt      DateTime        @default(now())
 
   @@index([clientReportId, createdAt])
+}
+
+// ---------------------------------------------------------------------
+// Opportunity Engine (Phase 5)
+// ---------------------------------------------------------------------
+
+enum OpportunityTier {
+  LOW
+  MEDIUM
+  HIGH
+  VERY_HIGH
+}
+
+// A deterministic weighted score computed from data already produced by
+// the Phase 4 pipeline (Problem, SolutionMatch, Evidence, Company,
+// Contact) — never a second AI opinion layered on top of them. One row
+// per ResearchReport, recomputed in place (not versioned) each time the
+// underlying research is redone; weightsSnapshot records which weights
+// produced this particular score so historical scores stay explainable
+// even after the configurable weights in Settings change later.
+model Opportunity {
+  id                      String          @id @default(cuid())
+  companyId               String
+  company                 Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  leadId                  String?
+  lead                    Lead?           @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  researchReportId        String          @unique
+  researchReport          ResearchReport  @relation(fields: [researchReportId], references: [id], onDelete: Cascade)
+  businessFitScore        Int
+  problemSeverityScore    Int
+  solutionFitScore        Int
+  budgetPotentialScore    Int
+  evidenceConfidenceScore Int
+  contactabilityScore     Int
+  totalScore              Int
+  tier                    OpportunityTier
+  weightsSnapshot         Json
+  primarySolutionMatchId  String?
+  primarySolutionMatch    SolutionMatch?  @relation(fields: [primarySolutionMatchId], references: [id], onDelete: SetNull)
+  createdAt               DateTime        @default(now())
+  updatedAt               DateTime        @updatedAt
+
+  outreach Outreach?
+
+  @@index([companyId])
+  @@index([leadId])
+  @@index([tier])
+  @@index([totalScore])
+}
+
+// ---------------------------------------------------------------------
+// Website Sales Engine (Phase 8)
+// ---------------------------------------------------------------------
+
+enum WebsiteConceptStatus {
+  GENERATING
+  READY
+  FAILED
+}
+
+// A generated redesign/new-site concept pitch, grounded in a company's
+// real research data (never fabricated business specifics). Delivered
+// to the prospect via an unguessable, unauthenticated preview URL
+// (previewToken) — see app/preview/website/[token]. Multiple concepts
+// per company are allowed (regenerated over time); the most recent
+// READY one is what's shown/linked.
+model WebsiteConcept {
+  id               String               @id @default(cuid())
+  companyId        String
+  company          Company              @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  leadId           String?
+  lead             Lead?                @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  researchReportId String?
+  researchReport   ResearchReport?      @relation(fields: [researchReportId], references: [id], onDelete: SetNull)
+  status           WebsiteConceptStatus @default(GENERATING)
+  previewToken     String               @unique
+  headline         String?
+  subheadline      String?
+  redesignPitch    String?
+  sections         Json?
+  styleDirection   String?
+  colorPalette     Json?
+  groundedFacts    String[]
+  errorMessage     String?
+  createdAt        DateTime             @default(now())
+
+  @@index([companyId, createdAt])
+  @@index([leadId])
+}
+
+// ---------------------------------------------------------------------
+// Outreach (Phase 6)
+// ---------------------------------------------------------------------
+
+enum OutreachStatus {
+  DRAFTING
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+  SENT
+  FAILED
+}
+
+// One row per Opportunity, ever (@@unique below) — this is the
+// duplicate-outreach-prevention mechanism: an Opportunity that has
+// already been drafted/sent can't get a second Outreach row. Edit and
+// Regenerate both update this same row in place (mirrors ClientReport's
+// GENERATING → PENDING_APPROVAL → [Edit]/[Regenerate] → APPROVED
+// lifecycle, minus version history — not required by the Phase 6 spec).
+model Outreach {
+  id              String         @id @default(cuid())
+  opportunityId   String         @unique
+  opportunity     Opportunity    @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  leadId          String
+  lead            Lead           @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  companyId       String
+  company         Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  contactId       String?
+  contact         Contact?       @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  status          OutreachStatus @default(DRAFTING)
+  subject         String
+  body            String
+  citedFacts      String[]
+  rejectionReason String?
+  approvedById    String?
+  approvedBy      User?          @relation(fields: [approvedById], references: [id])
+  approvedAt      DateTime?
+  sentAt          DateTime?
+  failedReason    String?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  followUps    FollowUp[]
+  conversation Conversation?
+
+  @@index([status])
+  @@index([leadId])
+}
+
+enum FollowUpStatus {
+  SCHEDULED
+  SENT
+  STOPPED
+  FAILED
+}
+
+// Day 0 (the initial send) is the Outreach row itself — FollowUp rows
+// are only the Day 3/7/14 steps after it. Scheduled at send time from
+// Settings' configurable day-offset sequence (default [3, 7, 14]); see
+// docs/workflows.md §Follow-up sequencing.
+model FollowUp {
+  id            String         @id @default(cuid())
+  outreachId    String
+  outreach      Outreach       @relation(fields: [outreachId], references: [id], onDelete: Cascade)
+  sequenceStep  Int
+  dayOffset     Int
+  scheduledFor  DateTime
+  status        FollowUpStatus @default(SCHEDULED)
+  subject       String?
+  body          String?
+  sentAt        DateTime?
+  stoppedReason String?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  @@index([status, scheduledFor])
+  @@index([outreachId])
+}
+
+// ---------------------------------------------------------------------
+// Conversation Intelligence (Phase 7)
+// ---------------------------------------------------------------------
+
+enum ConversationStatus {
+  ACTIVE
+  ESCALATED
+  RESOLVED
+  UNSUBSCRIBED
+}
+
+// Matches docs/workflows.md §Reply intent classification exactly.
+enum ReplyIntent {
+  INTERESTED
+  NOT_INTERESTED
+  QUESTION
+  PRICE
+  REQUEST_DEMO
+  REQUEST_CASE_STUDY
+  REQUEST_MEETING
+  LATER
+  UNSUBSCRIBE
+  UNKNOWN
+}
+
+enum MessageSentiment {
+  POSITIVE
+  NEUTRAL
+  NEGATIVE
+}
+
+enum MessageDirection {
+  INBOUND
+  OUTBOUND
+}
+
+// One Conversation per Outreach (thread), created on the first inbound
+// reply. UNSUBSCRIBE is enforced at the send layer, not just recorded
+// here — see hasUnsubscribed() in server/services/conversations.ts,
+// checked before every Outreach/FollowUp send.
+model Conversation {
+  id               String             @id @default(cuid())
+  outreachId       String             @unique
+  outreach         Outreach           @relation(fields: [outreachId], references: [id], onDelete: Cascade)
+  leadId           String
+  lead             Lead               @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  companyId        String
+  company          Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  contactId        String?
+  contact          Contact?           @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  status           ConversationStatus @default(ACTIVE)
+  escalationReason String?
+  escalatedAt      DateTime?
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+
+  messages Message[]
+
+  @@index([status])
+  @@index([leadId])
+}
+
+// Inbound messages are classified (intent/sentiment/confidence) by the
+// AI Sales Agent, which also drafts recommendedResponse — never
+// auto-sent (autoSent stays false) when confidence is low or intent is
+// PRICE/legal-flagged; those cases escalate the Conversation instead.
+// An approved recommendedResponse becomes its own OUTBOUND Message row
+// when actually sent, not a mutation of the inbound one.
+model Message {
+  id                  String            @id @default(cuid())
+  conversationId      String
+  conversation        Conversation      @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  direction           MessageDirection
+  subject             String?
+  body                String
+  fromEmail           String?
+  externalMessageId   String?           @unique
+  intent              ReplyIntent?
+  sentiment           MessageSentiment?
+  confidence          Int?
+  recommendedResponse String?
+  autoSent            Boolean           @default(false)
+  sentById            String?
+  sentBy              User?             @relation(fields: [sentById], references: [id])
+  receivedAt          DateTime?
+  sentAt              DateTime?
+  createdAt           DateTime          @default(now())
+
+  @@index([conversationId, createdAt])
+}
+
+// ---------------------------------------------------------------------
+// Meetings
+// ---------------------------------------------------------------------
+
+enum MeetingSource {
+  CAL_COM
+  MANUAL
+}
+
+enum MeetingStatus {
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+// No calendar-provider API is configured (see docs/cost-and-providers.md
+// — CALENDAR_API_KEY is unset), so this is intentionally NOT a synced
+// mirror of a calendar. A row here is either a real Cal.com booking
+// event received via a signed webhook (source CAL_COM, verified in
+// server/services/cal-integration.ts) or one a human logged by hand
+// (source MANUAL) — never a fabricated "synced" entry.
+model Meeting {
+  id                String        @id @default(cuid())
+  companyId         String?
+  company           Company?      @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  leadId            String?
+  lead              Lead?         @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  source            MeetingSource
+  status            MeetingStatus @default(SCHEDULED)
+  title             String
+  scheduledFor      DateTime?
+  durationMinutes   Int?
+  attendeeEmail     String?
+  attendeeName      String?
+  notes             String?
+  externalBookingId String?       @unique
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  @@index([companyId, createdAt])
+  @@index([leadId])
+  @@index([scheduledFor])
 }

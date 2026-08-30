@@ -9,6 +9,30 @@ import type { LeadRow } from "./lead-type";
 
 type SortBy = "createdAt" | "leadScore" | "aiOpportunityScore" | "websiteScore";
 
+const SENIORITY_STYLES: Record<string, string> = {
+  DECISION_MAKER: "bg-success/10 text-success",
+  TEAM_MEMBER: "bg-accent/10 text-accent",
+  UNKNOWN: "bg-border text-muted",
+};
+const SENIORITY_LABELS: Record<string, string> = {
+  DECISION_MAKER: "Decision maker",
+  TEAM_MEMBER: "Team member",
+  UNKNOWN: "Unknown",
+};
+
+const WEBSITE_OPP_STYLES: Record<string, string> = {
+  HIGH: "bg-danger/10 text-danger",
+  MEDIUM: "bg-warning/10 text-warning",
+  LOW: "bg-accent/10 text-accent",
+  NONE: "bg-border text-muted",
+};
+const WEBSITE_OPP_LABELS: Record<string, string> = {
+  HIGH: "High",
+  MEDIUM: "Medium",
+  LOW: "Low",
+  NONE: "None",
+};
+
 export function LeadsTable() {
   const searchParams = useSearchParams();
   const campaignId = searchParams.get("campaignId") ?? undefined;
@@ -22,6 +46,11 @@ export function LeadsTable() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkStatus, setBulkStatus] = useState("");
   const [researching, setResearching] = useState(false);
+  const [qualifying, setQualifying] = useState(false);
+  const [minLeadScore, setMinLeadScore] = useState("");
+  const [contactSeniority, setContactSeniority] = useState("");
+  const [hasLinkedIn, setHasLinkedIn] = useState(false);
+  const [websiteOpportunityTier, setWebsiteOpportunityTier] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -29,6 +58,10 @@ export function LeadsTable() {
     if (search) params.set("search", search);
     if (status) params.set("status", status);
     if (campaignId) params.set("campaignId", campaignId);
+    if (minLeadScore) params.set("minLeadScore", minLeadScore);
+    if (contactSeniority) params.set("contactSeniority", contactSeniority);
+    if (hasLinkedIn) params.set("hasLinkedIn", "true");
+    if (websiteOpportunityTier) params.set("websiteOpportunityTier", websiteOpportunityTier);
     params.set("sortBy", sortBy);
     params.set("sortDir", sortDir);
 
@@ -37,7 +70,7 @@ export function LeadsTable() {
     setLeads(data.leads ?? []);
     setSelected(new Set());
     setLoading(false);
-  }, [search, status, sortBy, sortDir, campaignId]);
+  }, [search, status, sortBy, sortDir, campaignId, minLeadScore, contactSeniority, hasLinkedIn, websiteOpportunityTier]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- data fetch on mount / filter change
@@ -81,6 +114,22 @@ export function LeadsTable() {
       ),
     );
     setResearching(false);
+    load();
+  }
+
+  async function qualifySelected() {
+    if (selected.size === 0) return;
+    setQualifying(true);
+    await Promise.all(
+      Array.from(selected).map((leadId) =>
+        fetch("/api/leads/qualify", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ leadId }),
+        }),
+      ),
+    );
+    setQualifying(false);
     load();
   }
 
@@ -154,6 +203,45 @@ export function LeadsTable() {
         >
           {sortDir === "asc" ? "Asc" : "Desc"}
         </button>
+        <input
+          type="number"
+          min={0}
+          max={100}
+          value={minLeadScore}
+          onChange={(e) => setMinLeadScore(e.target.value)}
+          placeholder="Min lead score"
+          className="w-32 rounded-md border border-border bg-surface px-3 py-1.5 text-sm outline-none focus:ring-2 focus:ring-accent"
+        />
+        <select
+          value={contactSeniority}
+          onChange={(e) => setContactSeniority(e.target.value)}
+          className="rounded-md border border-border bg-surface px-2.5 py-1.5 text-sm"
+        >
+          <option value="">Any contact seniority</option>
+          <option value="DECISION_MAKER">Decision maker</option>
+          <option value="TEAM_MEMBER">Team member</option>
+          <option value="UNKNOWN">Unknown</option>
+        </select>
+        <label className="flex items-center gap-1.5 text-sm text-muted">
+          <input
+            type="checkbox"
+            checked={hasLinkedIn}
+            onChange={(e) => setHasLinkedIn(e.target.checked)}
+          />
+          Has LinkedIn
+        </label>
+        <select
+          value={websiteOpportunityTier}
+          onChange={(e) => setWebsiteOpportunityTier(e.target.value)}
+          className="rounded-md border border-border bg-surface px-2.5 py-1.5 text-sm"
+          title="Deterministic flag — no website on file, or a low website audit score"
+        >
+          <option value="">Any website opportunity</option>
+          <option value="HIGH">Website opp: High</option>
+          <option value="MEDIUM">Website opp: Medium</option>
+          <option value="LOW">Website opp: Low</option>
+          <option value="NONE">Website opp: None</option>
+        </select>
 
         {selected.size > 0 && (
           <div className="flex items-center gap-2 ml-auto">
@@ -184,12 +272,20 @@ export function LeadsTable() {
             >
               {researching ? "Starting..." : "Research"}
             </button>
+            <button
+              onClick={qualifySelected}
+              disabled={qualifying}
+              className="rounded-md border border-border px-3 py-1.5 text-sm disabled:opacity-60"
+              title="Fast AI qualification score — works even before Research has run"
+            >
+              {qualifying ? "Starting..." : "Qualify"}
+            </button>
           </div>
         )}
       </div>
 
       <div className="rounded-lg border border-border overflow-hidden overflow-x-auto">
-        <table className="w-full text-sm min-w-[900px]">
+        <table className="w-full text-sm min-w-[1100px]">
           <thead className="bg-surface text-muted text-xs uppercase tracking-wider">
             <tr>
               <th className="px-4 py-3 w-8">
@@ -200,19 +296,28 @@ export function LeadsTable() {
                 />
               </th>
               <th className="text-left font-medium px-4 py-3">Company</th>
+              <th className="text-left font-medium px-4 py-3">Website</th>
               <th className="text-left font-medium px-4 py-3">Industry</th>
               <th className="text-left font-medium px-4 py-3">Location</th>
               <th className="text-left font-medium px-4 py-3">Contact</th>
+              <th className="text-left font-medium px-4 py-3">Role</th>
+              <th className="text-left font-medium px-4 py-3">Seniority</th>
+              <th className="text-left font-medium px-4 py-3">Email</th>
+              <th className="text-left font-medium px-4 py-3">Phone</th>
+              <th className="text-left font-medium px-4 py-3">LinkedIn</th>
+              <th className="text-left font-medium px-4 py-3">Facebook</th>
+              <th className="text-left font-medium px-4 py-3">Instagram</th>
               <th className="text-left font-medium px-4 py-3">Source</th>
               <th className="text-left font-medium px-4 py-3">Status</th>
               <th className="text-left font-medium px-4 py-3">Lead score</th>
               <th className="text-left font-medium px-4 py-3">AI opp. score</th>
+              <th className="text-left font-medium px-4 py-3">Website opp.</th>
             </tr>
           </thead>
           <tbody>
             {!loading && leads.length === 0 && (
               <tr>
-                <td colSpan={9} className="px-4 py-10 text-center text-muted">
+                <td colSpan={18} className="px-4 py-10 text-center text-muted">
                   No leads yet. Add one manually, or create a campaign.
                 </td>
               </tr>
@@ -236,10 +341,86 @@ export function LeadsTable() {
                     </span>
                   )}
                 </td>
+                <td className="px-4 py-3 text-xs">
+                  {lead.company.website ? (
+                    <a
+                      href={lead.company.website}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-accent hover:underline"
+                    >
+                      {lead.company.domain ?? "Visit"}
+                    </a>
+                  ) : (
+                    <span className="text-muted">—</span>
+                  )}
+                </td>
                 <td className="px-4 py-3 text-muted">{lead.company.industry ?? "—"}</td>
                 <td className="px-4 py-3 text-muted">{lead.company.location ?? "—"}</td>
                 <td className="px-4 py-3 text-muted">
                   {lead.company.contacts[0]?.name ?? "—"}
+                </td>
+                <td className="px-4 py-3 text-muted text-xs">
+                  {lead.company.contacts[0]?.jobTitle ?? "—"}
+                </td>
+                <td className="px-4 py-3">
+                  {lead.company.contacts[0] ? (
+                    <span
+                      className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${SENIORITY_STYLES[lead.company.contacts[0].seniority]}`}
+                    >
+                      {SENIORITY_LABELS[lead.company.contacts[0].seniority]}
+                    </span>
+                  ) : (
+                    <span className="text-muted">—</span>
+                  )}
+                </td>
+                <td className="px-4 py-3 text-muted text-xs">
+                  {lead.company.contacts[0]?.email ?? "—"}
+                </td>
+                <td className="px-4 py-3 text-muted text-xs">
+                  {lead.company.contacts[0]?.phone ?? "—"}
+                </td>
+                <td className="px-4 py-3 text-xs">
+                  {lead.company.contacts[0]?.linkedinUrl ? (
+                    <a
+                      href={lead.company.contacts[0].linkedinUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-accent hover:underline"
+                    >
+                      Profile
+                    </a>
+                  ) : (
+                    <span className="text-muted">—</span>
+                  )}
+                </td>
+                <td className="px-4 py-3 text-xs">
+                  {lead.company.contacts[0]?.facebookUrl ? (
+                    <a
+                      href={lead.company.contacts[0].facebookUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-accent hover:underline"
+                    >
+                      Page
+                    </a>
+                  ) : (
+                    <span className="text-muted">—</span>
+                  )}
+                </td>
+                <td className="px-4 py-3 text-xs">
+                  {lead.company.contacts[0]?.instagramUrl ? (
+                    <a
+                      href={lead.company.contacts[0].instagramUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-accent hover:underline"
+                    >
+                      Profile
+                    </a>
+                  ) : (
+                    <span className="text-muted">—</span>
+                  )}
                 </td>
                 <td className="px-4 py-3 text-muted text-xs">
                   {lead.sourceType === "CSV" ? "CSV" : lead.sourceType === "N8N" ? "Discovery" : "Manual"}
@@ -251,6 +432,13 @@ export function LeadsTable() {
                 </td>
                 <td className="px-4 py-3 text-muted">{lead.leadScore ?? "—"}</td>
                 <td className="px-4 py-3 text-muted">{lead.aiOpportunityScore ?? "—"}</td>
+                <td className="px-4 py-3">
+                  <span
+                    className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${WEBSITE_OPP_STYLES[lead.websiteOpportunityTier]}`}
+                  >
+                    {WEBSITE_OPP_LABELS[lead.websiteOpportunityTier]}
+                  </span>
+                </td>
               </tr>
             ))}
           </tbody>

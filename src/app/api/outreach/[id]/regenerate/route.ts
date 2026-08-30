@@ -1,0 +1,26 @@
+import { NextResponse } from "next/server";
+import { auth } from "@/server/auth";
+import { db } from "@/server/db";
+import { generateOutreachDraft, OutreachQualityError } from "@/server/services/outreach";
+
+export async function POST(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const session = await auth();
+  if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const { id } = await params;
+  const existing = await db.outreach.findUnique({ where: { id } });
+  if (!existing) return NextResponse.json({ error: "Not found" }, { status: 404 });
+
+  try {
+    const outreach = await generateOutreachDraft(existing.opportunityId);
+    return NextResponse.json({ outreach });
+  } catch (err) {
+    if (err instanceof OutreachQualityError) {
+      return NextResponse.json({ error: err.message, quality: err.quality }, { status: 422 });
+    }
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Failed to regenerate outreach draft." },
+      { status: 400 },
+    );
+  }
+}

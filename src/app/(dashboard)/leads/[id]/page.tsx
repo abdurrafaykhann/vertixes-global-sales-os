@@ -4,6 +4,10 @@ import { getLead } from "@/server/services/leads";
 import { StatusChanger } from "./status-changer";
 import { ResearchPanel } from "./research-panel";
 import { ClientReportPanel } from "./client-report-panel";
+import { OutreachPanel } from "./outreach-panel";
+import { WebsiteConceptPanel } from "./website-concept-panel";
+import { getCalBookingUrl } from "@/server/services/cal-integration";
+import { db } from "@/server/db";
 
 function formatActivityType(type: string) {
   return type.replaceAll("_", " ").toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
@@ -19,6 +23,8 @@ export default async function LeadDetailPage({
   if (!lead) notFound();
 
   const { company } = lead;
+  const calBookingUrl = getCalBookingUrl();
+  const meetings = await db.meeting.findMany({ where: { leadId: lead.id }, orderBy: { createdAt: "desc" } });
 
   return (
     <div className="flex flex-col gap-6 p-8 max-w-4xl mx-auto">
@@ -37,7 +43,7 @@ export default async function LeadDetailPage({
         </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-4 gap-4">
         <div className="rounded-lg border border-border p-4">
           <div className="text-xs text-muted uppercase tracking-wider">Lead score</div>
           <div className="text-lg font-semibold mt-1">{lead.leadScore ?? "—"}</div>
@@ -50,11 +56,55 @@ export default async function LeadDetailPage({
           <div className="text-xs text-muted uppercase tracking-wider">AI opportunity score</div>
           <div className="text-lg font-semibold mt-1">{lead.aiOpportunityScore ?? "—"}</div>
         </div>
+        <div className="rounded-lg border border-border p-4">
+          <div className="text-xs text-muted uppercase tracking-wider">Website opportunity</div>
+          <div className="text-lg font-semibold mt-1">
+            {lead.websiteOpportunityTier.charAt(0) + lead.websiteOpportunityTier.slice(1).toLowerCase()}
+          </div>
+        </div>
       </div>
 
       <ResearchPanel leadId={lead.id} companyId={company.id} />
 
       <ClientReportPanel companyId={company.id} />
+
+      <OutreachPanel leadId={lead.id} />
+
+      <WebsiteConceptPanel leadId={lead.id} />
+
+      <div className="rounded-lg border border-border p-4">
+        <div className="flex items-center justify-between mb-1">
+          <h2 className="text-sm font-medium">Meetings</h2>
+          {calBookingUrl && (
+            <a
+              href={calBookingUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="rounded-md bg-accent text-accent-foreground text-xs font-medium px-3 py-1.5"
+            >
+              Schedule a meeting
+            </a>
+          )}
+        </div>
+        {meetings.length === 0 ? (
+          <p className="text-sm text-muted">
+            No meetings yet.{calBookingUrl ? "" : " No Cal.com booking link is configured."}
+          </p>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {meetings.map((m) => (
+              <li key={m.id} className="text-sm flex justify-between">
+                <span>
+                  {m.title} <span className="text-muted">· {m.source === "CAL_COM" ? "Cal.com" : "Manual"}</span>
+                </span>
+                <span className="text-muted">
+                  {m.scheduledFor ? new Date(m.scheduledFor).toLocaleString() : "—"} · {m.status}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
 
       <div className="rounded-lg border border-border p-4">
         <h2 className="text-sm font-medium mb-3">Contacts</h2>

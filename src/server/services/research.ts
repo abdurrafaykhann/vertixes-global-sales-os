@@ -14,7 +14,11 @@ import {
 } from "./workflow-runs";
 import { ensureSolutionMatches } from "./solution-matching";
 import { ensureSalesIntelligence } from "./sales-intelligence";
+import { computeOpportunity } from "./opportunity-engine";
+import { computeWebsiteOpportunity } from "./website-opportunity";
+import { triggerN8nWorkflow } from "./n8n-trigger";
 import type { Prisma } from "@prisma/client";
+import { after } from "next/server";
 
 const MAX_PAGE_TEXT_CHARS = 6000;
 
@@ -50,11 +54,35 @@ export async function startResearch(leadId: string) {
     message: `Research started for ${lead.company.name}.`,
   });
 
-  void runResearchPipeline(job.id).catch((err) => {
-    console.error(`Research pipeline ${job.id} crashed:`, err);
+  after(async () => {
+    try {
+      await runOrTriggerResearch(job.id, lead.companyId, lead.company.website, lead.id);
+    } catch (err) {
+      console.error(`Research pipeline ${job.id} crashed:`, err);
+    }
   });
 
   return job;
+}
+
+/**
+ * Tries n8n first (when configured and a "research" webhook is wired
+ * up there) — same public interface either way, per docs/workflows.md
+ * §n8n integration boundary. n8n then drives the job to completion by
+ * calling POST /api/workflows/[id]/callback and writing the resulting
+ * ResearchReport/Evidence/Problem rows directly to Postgres itself.
+ * Falls back to the in-process pipeline otherwise, so Research keeps
+ * working exactly as before whenever n8n isn't configured, or isn't
+ * wired up for this particular step yet.
+ */
+async function runOrTriggerResearch(jobId: string, companyId: string, website: string | null, leadId: string | null) {
+  try {
+    const triggered = await triggerN8nWorkflow("research", jobId, { companyId, website, leadId });
+    if (triggered) return;
+  } catch (err) {
+    console.error(`n8n research trigger failed for job ${jobId}, falling back to in-process:`, err);
+  }
+  await runResearchPipeline(jobId);
 }
 
 export async function retryResearch(jobId: string) {
@@ -78,8 +106,13 @@ export async function retryResearch(jobId: string) {
     });
   }
 
-  void runResearchPipeline(job.id).catch((err) => {
-    console.error(`Research pipeline ${job.id} crashed:`, err);
+  after(async () => {
+    try {
+      const company = await db.company.findUnique({ where: { id: previous.companyId } });
+      await runOrTriggerResearch(job.id, previous.companyId, company?.website ?? null, previous.leadId);
+    } catch (err) {
+      console.error(`Research pipeline ${job.id} crashed:`, err);
+    }
   });
 
   return job;
@@ -158,6 +191,10 @@ async function runResearchPipeline(jobId: string) {
     });
     websiteAuditId = audit.id;
 
+    if (job.leadId && audit.overallScore != null) {
+      await db.lead.update({ where: { id: job.leadId }, data: { websiteScore: audit.overallScore } });
+    }
+
     if (analysis.homepage.ok && analysis.homepage.html) {
       const text = htmlToText(analysis.homepage.html).slice(0, MAX_PAGE_TEXT_CHARS);
       fetchedTexts.push({ url: analysis.homepage.url, text });
@@ -209,6 +246,14 @@ async function runResearchPipeline(jobId: string) {
       sourceType: "MANUAL",
       confidence: 100,
     });
+  }
+
+  try {
+    await computeWebsiteOpportunity(company.id);
+  } catch (err) {
+    // Best-effort, same pattern as the other post-audit enrichment
+    // steps below — a failure here doesn't invalidate the research.
+    console.error(`Website opportunity scoring failed for company ${company.id}:`, err);
   }
 
   await updateWorkflowRun(jobId, { currentStage: "Business information collected", progress: 45 });
@@ -412,6 +457,16 @@ async function runResearchPipeline(jobId: string) {
       await ensureSalesIntelligence(report.id);
     } catch (err) {
       console.error(`Sales intelligence generation failed for research report ${report.id}:`, err);
+    }
+
+    await updateWorkflowRun(jobId, { currentStage: "Scoring opportunity", progress: 99 });
+    try {
+      await computeOpportunity(report.id);
+    } catch (err) {
+      // Best-effort, same pattern as solution matching / sales
+      // intelligence above — a scoring failure doesn't invalidate the
+      // research itself.
+      console.error(`Opportunity scoring failed for research report ${report.id}:`, err);
     }
 
     await updateWorkflowRun(jobId, {

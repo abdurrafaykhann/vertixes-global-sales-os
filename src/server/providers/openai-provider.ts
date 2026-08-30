@@ -3,7 +3,7 @@ import type {
   AICompletionResult,
   AIProvider,
 } from "./ai-provider";
-import { AIProviderNotConfiguredError } from "./ai-provider";
+import { AIProviderNotConfiguredError, withSchemaInstruction, extractJson, fetchWithRetry } from "./ai-provider";
 
 const DEFAULT_MODEL = "gpt-4.1-mini";
 
@@ -23,7 +23,7 @@ export class OpenAIProvider implements AIProvider {
   ): Promise<AICompletionResult<T>> {
     if (!this.apiKey) throw new AIProviderNotConfiguredError(this.name);
 
-    const res = await fetch("https://api.openai.com/v1/chat/completions", {
+    const res = await fetchWithRetry("https://api.openai.com/v1/chat/completions", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -32,7 +32,7 @@ export class OpenAIProvider implements AIProvider {
       body: JSON.stringify({
         model: DEFAULT_MODEL,
         messages: [
-          { role: "system", content: input.systemPrompt },
+          { role: "system", content: withSchemaInstruction(input.systemPrompt, input.responseSchema) },
           ...input.messages,
         ],
         response_format: input.responseSchema
@@ -51,8 +51,7 @@ export class OpenAIProvider implements AIProvider {
 
     let parsed: T | undefined;
     if (input.responseSchema) {
-      const json = JSON.parse(content);
-      parsed = input.responseSchema.parse(json);
+      parsed = input.responseSchema.parse(extractJson(content));
     }
 
     return {

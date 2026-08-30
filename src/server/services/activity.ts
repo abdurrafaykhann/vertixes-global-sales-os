@@ -25,3 +25,35 @@ export async function getCompanyTimeline(companyId: string) {
     orderBy: { createdAt: "desc" },
   });
 }
+
+export interface ActivityFeedFilters {
+  type?: ActivityType;
+  search?: string;
+  cursor?: string;
+}
+
+/** Global feed for the /activity page — every Activity across every company, newest first, cursor-paginated. */
+export async function listActivityFeed(filters: ActivityFeedFilters) {
+  const PAGE_SIZE = 50;
+  const items = await db.activity.findMany({
+    where: {
+      type: filters.type,
+      ...(filters.search
+        ? {
+            OR: [
+              { message: { contains: filters.search, mode: "insensitive" } },
+              { company: { name: { contains: filters.search, mode: "insensitive" } } },
+            ],
+          }
+        : {}),
+    },
+    include: { company: true },
+    orderBy: { createdAt: "desc" },
+    take: PAGE_SIZE + 1,
+    ...(filters.cursor ? { cursor: { id: filters.cursor }, skip: 1 } : {}),
+  });
+
+  const hasMore = items.length > PAGE_SIZE;
+  const page = hasMore ? items.slice(0, PAGE_SIZE) : items;
+  return { items: page, nextCursor: hasMore ? page[page.length - 1].id : null };
+}

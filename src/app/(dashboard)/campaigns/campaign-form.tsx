@@ -40,6 +40,8 @@ export function CampaignForm({ onCreated }: { onCreated: () => void }) {
 
     if (data.discoveryError) {
       setNotice(data.discoveryError);
+    } else if (data.discoveryStarted) {
+      setNotice("Campaign created — discovery started, leads will appear here as they're found.");
     } else {
       setNotice(`Campaign created — ${data.discoveredCount} leads discovered.`);
     }

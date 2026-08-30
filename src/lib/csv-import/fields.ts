@@ -20,6 +20,8 @@ export const IMPORT_FIELDS = [
   { key: "email", label: "Email", group: "Contact", required: false },
   { key: "phone", label: "Phone", group: "Contact", required: false },
   { key: "linkedinUrl", label: "LinkedIn URL", group: "Contact", required: false },
+  { key: "facebookUrl", label: "Facebook URL", group: "Contact", required: false },
+  { key: "instagramUrl", label: "Instagram URL", group: "Contact", required: false },
 
   { key: "source", label: "Source", group: "Lead", required: false },
   { key: "notes", label: "Notes", group: "Lead", required: false },
@@ -34,20 +36,27 @@ export type ColumnMapping = Partial<Record<ImportFieldKey, string>>;
 // Header aliases for automatic suggestion — normalized (lowercase,
 // stripped of spaces/underscores/punctuation) before comparison.
 const ALIASES: Record<ImportFieldKey, string[]> = {
-  companyName: ["companyname", "company", "business", "businessname", "organization", "org"],
+  // "name" is intentionally here (not just on contactName below) — for
+  // lead-list CSVs (the common case) a bare "name" column is the
+  // business name, not a person's name. companyName is iterated first
+  // in IMPORT_FIELDS, so it claims a bare "name" header before
+  // contactName's turn comes, matching that more common convention.
+  companyName: ["companyname", "company", "business", "businessname", "organization", "org", "name"],
   website: ["website", "url", "site", "web"],
   domain: ["domain"],
   industry: ["industry", "sector", "vertical"],
   location: ["location", "city", "address", "region"],
   companySize: ["companysize", "size", "employees", "employeecount"],
   description: ["description", "about", "summary"],
-  contactName: ["contactname", "person", "name", "fullname"],
+  contactName: ["contactname", "person", "fullname", "contact"],
   firstName: ["firstname", "fname"],
   lastName: ["lastname", "surname", "lname"],
   jobTitle: ["jobtitle", "title", "role", "position"],
   email: ["email", "emailaddress", "e-mail"],
   phone: ["phone", "phonenumber", "tel", "telephone", "mobile"],
   linkedinUrl: ["linkedin", "linkedinurl", "linkedinprofile"],
+  facebookUrl: ["facebook", "facebookurl", "fb"],
+  instagramUrl: ["instagram", "instagramurl", "ig"],
   source: ["source", "provider", "leadsource"],
   notes: ["notes", "note", "comment", "comments"],
   externalId: ["externalid", "id", "recordid", "leadid"],

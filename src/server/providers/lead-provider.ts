@@ -7,6 +7,15 @@ export interface LeadSearchQuery {
   limit: number;
 }
 
+export interface LeadSearchResult {
+  company: CompanyInput;
+  contact?: {
+    name?: string;
+    email?: string;
+    phone?: string;
+  };
+}
+
 /**
  * Finds real companies matching a campaign's criteria. No implementation
  * may fabricate contact information — every returned company/contact
@@ -17,7 +26,7 @@ export interface LeadSearchQuery {
 export interface LeadProvider {
   readonly name: string;
   isConfigured(): boolean;
-  search(query: LeadSearchQuery): Promise<CompanyInput[]>;
+  search(query: LeadSearchQuery): Promise<LeadSearchResult[]>;
 }
 
 export class LeadProviderNotConfiguredError extends Error {
@@ -34,11 +43,7 @@ export class NotConfiguredLeadProvider implements LeadProvider {
   isConfigured() {
     return false;
   }
-  async search(): Promise<CompanyInput[]> {
+  async search(): Promise<LeadSearchResult[]> {
     throw new LeadProviderNotConfiguredError();
   }
-}
-
-export function getLeadProvider(): LeadProvider {
-  return new NotConfiguredLeadProvider();
 }

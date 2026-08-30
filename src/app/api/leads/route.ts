@@ -2,7 +2,10 @@ import { NextResponse } from "next/server";
 import { auth } from "@/server/auth";
 import { leadCreateSchema, LEAD_STATUSES } from "@/lib/validation/crm";
 import { createLeadWithCompany, listLeads } from "@/server/services/leads";
-import type { LeadStatus } from "@prisma/client";
+import type { LeadStatus, ContactSeniority, WebsiteOpportunityTier } from "@prisma/client";
+
+const CONTACT_SENIORITIES = ["DECISION_MAKER", "TEAM_MEMBER", "UNKNOWN"] as const;
+const WEBSITE_OPPORTUNITY_TIERS = ["NONE", "LOW", "MEDIUM", "HIGH"] as const;
 
 export async function GET(req: Request) {
   const session = await auth();
@@ -19,13 +22,38 @@ export async function GET(req: Request) {
     | "websiteScore"
     | undefined;
   const sortDir = (url.searchParams.get("sortDir") ?? undefined) as "asc" | "desc" | undefined;
+  const minLeadScoreParam = url.searchParams.get("minLeadScore");
+  const minLeadScore =
+    minLeadScoreParam && !Number.isNaN(Number(minLeadScoreParam)) ? Number(minLeadScoreParam) : undefined;
+  const contactSeniorityParam = url.searchParams.get("contactSeniority") ?? undefined;
+  const contactSeniority =
+    contactSeniorityParam && (CONTACT_SENIORITIES as readonly string[]).includes(contactSeniorityParam)
+      ? (contactSeniorityParam as ContactSeniority)
+      : undefined;
+  const hasLinkedIn = url.searchParams.get("hasLinkedIn") === "true" ? true : undefined;
+  const websiteOpportunityTierParam = url.searchParams.get("websiteOpportunityTier") ?? undefined;
+  const websiteOpportunityTier =
+    websiteOpportunityTierParam &&
+    (WEBSITE_OPPORTUNITY_TIERS as readonly string[]).includes(websiteOpportunityTierParam)
+      ? (websiteOpportunityTierParam as WebsiteOpportunityTier)
+      : undefined;
 
   const status =
     statusParam && (LEAD_STATUSES as readonly string[]).includes(statusParam)
       ? (statusParam as LeadStatus)
       : undefined;
 
-  const leads = await listLeads({ search, status, campaignId, sortBy, sortDir });
+  const leads = await listLeads({
+    search,
+    status,
+    campaignId,
+    minLeadScore,
+    contactSeniority,
+    hasLinkedIn,
+    websiteOpportunityTier,
+    sortBy,
+    sortDir,
+  });
   return NextResponse.json({ leads });
 }
 

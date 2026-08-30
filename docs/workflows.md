@@ -188,14 +188,18 @@ the in-process executor for an n8n workflow means n8n calls
 replaced by n8n polling/pushing status into the same `WorkflowRun`
 fields — no schema or API-shape change required.
 
-**Future n8n contract (not yet wired — Phase 9):**
-- **Input:** research job ID, company ID, website/domain, research
-  configuration (currently just "run the default pipeline"; a future
-  config object could add search depth, page limits, or a per-job AI
-  provider override).
-- **Output:** job status/progress updates via
-  `PATCH`-shaped updates to the same fields this doc lists above, plus
-  the final `ResearchReport` / `Evidence` / `Problem` rows written
+**n8n contract — implemented (Phase 9), workflow not yet built in n8n:**
+- **Trigger:** `startResearch`/`retryResearch` call
+  `triggerN8nWorkflow("research", jobId, {companyId, website, leadId})`
+  when `N8N_BASE_URL` is set. As of this phase no `research` workflow
+  has been built in the n8n editor yet, so this call currently 404s and
+  the code falls back to the in-process pipeline below — the wiring is
+  real and tested (see §n8n integration boundary), only the n8n-side
+  workflow itself is still to be built.
+- **Input:** the trigger payload above, plus `jobId` and `callbackUrl`.
+- **Output:** job status/progress updates via `POST
+  /api/workflows/[jobId]/callback` (same fields this doc lists above),
+  plus the final `ResearchReport` / `Evidence` / `Problem` rows written
   directly to Postgres — n8n never becomes the source of truth for
   business data, only the executor.
 
@@ -249,7 +253,7 @@ distinguished from one that never existed.
 internally on the lead page (view count, CTA click count, last viewed)
 — never exposed to the prospect.
 
-## n8n integration boundary
+## n8n integration boundary — implemented (Phase 9)
 
 n8n owns *scheduling and external-service orchestration* for:
 lead discovery, research, website analysis, problem detection, solution
@@ -266,12 +270,61 @@ same steps can run synchronously in-process (useful for Phases 1–8
 before n8n is wired up in Phase 9) — the service layer is written
 against the same interface either way.
 
+**App → n8n (trigger):** `triggerN8nWorkflow(webhookPath, jobId,
+payload)` (`server/services/n8n-trigger.ts`) POSTs to
+`{N8N_BASE_URL}/webhook/{webhookPath}` with the shared secret in an
+`x-vertixes-webhook-secret` header, `jobId`, and a `callbackUrl`
+pointing back at `/api/workflows/{jobId}/callback`. Returns `false`
+(no throw) on a 404 — "n8n is configured but this particular workflow
+isn't built there yet" — so the caller falls back to the existing
+in-process executor rather than getting stuck; a real network failure
+or non-2xx/non-404 response throws, since that means n8n itself is
+having trouble. `research.ts`'s `startResearch`/`retryResearch` are the
+first caller (webhook path `research`) — same public interface either
+way, per the doc above.
+
+**n8n → App (callback):** `POST /api/workflows/[id]/callback`
+(`workflowRunCallbackSchema` in `lib/validation/workflow-runs.ts`),
+guarded by `verifyN8nWebhookSecret()` (same secret, `x-vertixes-
+webhook-secret` or `Authorization: Bearer`). Accepts partial
+`{status, currentStage, progress, errorMessage, n8nExecutionId}` and
+applies it via `applyWorkflowRunCallback()` — which also re-applies the
+same side effects the in-process executor would (e.g. for
+`COMPANY_RESEARCH`, syncing `Lead.researchStatus` and logging the
+`RESEARCH_COMPLETED`/`RESEARCH_FAILED` Activity), so a job driven by
+n8n looks identical in the CRM to one run in-process. n8n itself still
+writes the actual business data (`ResearchReport`/`Evidence`/`Problem`,
+etc.) directly to Postgres — this route only ever touches the
+`WorkflowRun` row's own tracking fields plus that small set of synced
+side effects, never the business tables.
+
+**Integration status:** `checkN8nConnection()`
+(`server/services/n8n-integration.ts`) does a real reachability check
+(HTTP request to `N8N_BASE_URL` itself, not any specific webhook) and
+persists it onto the `Integration` (type `N8N`) row — the first actual
+write to that table, previously schema-only. `/n8n` (dashboard page)
+shows connection status with a manual "Check Connection" button, plus
+the webhook-path-to-status mapping (`N8N_WORKFLOW_WEBHOOKS`). `/workflows`
+shows every `WorkflowRun` across every lead/type with its status,
+stage, progress, and whether it was run in-process or by n8n
+(`n8nExecutionId` present).
+
 ## Error handling
 
 Every workflow step: retry with backoff (bounded, configurable count),
 timeout, explicit `FAILED` state with `errorMessage`, manual retry
 button in the UI. One lead's failure never blocks the rest of a
 campaign — failures are isolated per-entity.
+
+**AI provider calls specifically** — implemented via `fetchWithRetry()`
+in `server/providers/ai-provider.ts`, used by the Groq/OpenAI/Anthropic
+providers. Found in production: Groq's free tier (8000 TPM) genuinely
+gets rate-limited under normal use, and every AI call was failing
+outright on the first 429 rather than retrying. Now retries up to 3
+times on 429/5xx, honoring the vendor's `Retry-After` header or a
+"try again in Xs" hint in the error body when present, exponential
+backoff otherwise (capped at 10s/attempt) — never retries a real 4xx
+request error.
 
 ## Human-in-the-loop levels
 

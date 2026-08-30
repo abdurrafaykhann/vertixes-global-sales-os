@@ -2,31 +2,46 @@ import { db } from "@/server/db";
 import type { CompanyInput } from "@/lib/validation/crm";
 import { logActivity } from "./activity";
 import { ingestLead } from "./lead-ingestion";
-import type { LeadStatus } from "@prisma/client";
+import type { LeadStatus, ContactSeniority, WebsiteOpportunityTier } from "@prisma/client";
 
 export interface LeadListFilters {
   search?: string;
   status?: LeadStatus;
   campaignId?: string;
+  minLeadScore?: number;
+  contactSeniority?: ContactSeniority;
+  hasLinkedIn?: boolean;
+  websiteOpportunityTier?: WebsiteOpportunityTier;
   sortBy?: "createdAt" | "leadScore" | "aiOpportunityScore" | "websiteScore";
   sortDir?: "asc" | "desc";
 }
 
 export async function listLeads(filters: LeadListFilters) {
+  const contactConditions: Record<string, unknown> = {};
+  if (filters.contactSeniority) contactConditions.seniority = filters.contactSeniority;
+  if (filters.hasLinkedIn) contactConditions.linkedinUrl = { not: null };
+  const hasContactFilter = Object.keys(contactConditions).length > 0;
+
   return db.lead.findMany({
     where: {
       status: filters.status,
       campaignId: filters.campaignId,
-      company: filters.search
-        ? {
-            OR: [
-              { name: { contains: filters.search, mode: "insensitive" } },
-              { domain: { contains: filters.search, mode: "insensitive" } },
-              { industry: { contains: filters.search, mode: "insensitive" } },
-              { location: { contains: filters.search, mode: "insensitive" } },
-            ],
-          }
-        : undefined,
+      leadScore:
+        filters.minLeadScore !== undefined ? { gte: filters.minLeadScore } : undefined,
+      websiteOpportunityTier: filters.websiteOpportunityTier,
+      company: {
+        ...(filters.search
+          ? {
+              OR: [
+                { name: { contains: filters.search, mode: "insensitive" } },
+                { domain: { contains: filters.search, mode: "insensitive" } },
+                { industry: { contains: filters.search, mode: "insensitive" } },
+                { location: { contains: filters.search, mode: "insensitive" } },
+              ],
+            }
+          : {}),
+        ...(hasContactFilter ? { contacts: { some: contactConditions } } : {}),
+      },
     },
     include: { company: { include: { contacts: true } }, campaign: true },
     orderBy: { [filters.sortBy ?? "createdAt"]: filters.sortDir ?? "desc" },

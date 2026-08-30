@@ -28,6 +28,14 @@ export function getIntegrationStatuses(): IntegrationStatusRow[] {
     },
     {
       type: "AI",
+      name: "Groq (cloud, free tier)",
+      envVars: ["GROQ_API_KEY"],
+      configured: has(process.env.GROQ_API_KEY),
+      requiredFromPhase: "Phase 1 — free-first cloud fallback (works on serverless deploys)",
+      cost: "free",
+    },
+    {
+      type: "AI",
       name: "OpenAI",
       envVars: ["OPENAI_API_KEY"],
       configured: has(process.env.OPENAI_API_KEY),
@@ -54,6 +62,25 @@ export function getIntegrationStatuses(): IntegrationStatusRow[] {
       cost: "free",
     },
     {
+      type: "EMAIL",
+      name: "IMAP (inbox monitoring)",
+      envVars: ["IMAP_HOST (falls back to SMTP_HOST)", "IMAP_USER (falls back to SMTP_USER)", "IMAP_PASSWORD (falls back to SMTP_PASSWORD)"],
+      configured:
+        (has(process.env.IMAP_HOST) || has(process.env.SMTP_HOST)) &&
+        (has(process.env.IMAP_USER) || has(process.env.SMTP_USER)) &&
+        (has(process.env.IMAP_PASSWORD) || has(process.env.SMTP_PASSWORD)),
+      requiredFromPhase: "Phase 7 — Conversation Intelligence",
+      cost: "free",
+    },
+    {
+      type: "LEADS",
+      name: "Google Places (lead discovery)",
+      envVars: ["GOOGLE_PLACES_API_KEY"],
+      configured: has(process.env.GOOGLE_PLACES_API_KEY),
+      requiredFromPhase: "Optional — better lead data quality, capped free monthly usage (see Settings)",
+      cost: "paid",
+    },
+    {
       type: "N8N",
       name: "n8n (self-hosted)",
       envVars: ["N8N_BASE_URL", "N8N_WEBHOOK_SECRET"],
@@ -74,10 +101,18 @@ export function getIntegrationStatuses(): IntegrationStatusRow[] {
     },
     {
       type: "CALENDAR",
-      name: "Calendar",
+      name: "Cal.com (booking link + webhook)",
+      envVars: ["CAL_COM_BOOKING_URL", "CAL_COM_WEBHOOK_SECRET (for auto-synced bookings)"],
+      configured: has(process.env.CAL_COM_BOOKING_URL),
+      requiredFromPhase: "Meetings — free-first default, no paid API key needed",
+      cost: "free",
+    },
+    {
+      type: "CALENDAR",
+      name: "Calendar (Google/Outlook sync — not implemented)",
       envVars: ["CALENDAR_PROVIDER", "CALENDAR_API_KEY"],
       configured: has(process.env.CALENDAR_API_KEY),
-      requiredFromPhase: "Phase 7 — Meetings",
+      requiredFromPhase: "Optional future upgrade — Cal.com covers Meetings today",
       cost: "free",
     },
     {

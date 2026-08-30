@@ -3,7 +3,7 @@ import type {
   AICompletionResult,
   AIProvider,
 } from "./ai-provider";
-import { AIProviderNotConfiguredError } from "./ai-provider";
+import { AIProviderNotConfiguredError, withSchemaInstruction, extractJson, fetchWithRetry } from "./ai-provider";
 
 const DEFAULT_MODEL = "claude-sonnet-5";
 
@@ -23,7 +23,7 @@ export class AnthropicProvider implements AIProvider {
   ): Promise<AICompletionResult<T>> {
     if (!this.apiKey) throw new AIProviderNotConfiguredError(this.name);
 
-    const res = await fetch("https://api.anthropic.com/v1/messages", {
+    const res = await fetchWithRetry("https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -33,7 +33,7 @@ export class AnthropicProvider implements AIProvider {
       body: JSON.stringify({
         model: DEFAULT_MODEL,
         max_tokens: 4096,
-        system: input.systemPrompt,
+        system: withSchemaInstruction(input.systemPrompt, input.responseSchema),
         messages: input.messages,
       }),
     });
@@ -48,7 +48,7 @@ export class AnthropicProvider implements AIProvider {
 
     let parsed: T | undefined;
     if (input.responseSchema) {
-      parsed = input.responseSchema.parse(JSON.parse(content));
+      parsed = input.responseSchema.parse(extractJson(content));
     }
 
     return {

@@ -5,6 +5,7 @@ import { parseCsv, mapRow, validateMappedRow, type MappedRow } from "./csv-impor
 import { buildLeadIngestionIndex, ingestLead } from "./lead-ingestion";
 import { logActivity } from "./activity";
 import { normalizeDomain } from "@/lib/normalize";
+import { after } from "next/server";
 
 export type RowOutcome = "new" | "existing" | "invalid";
 
@@ -119,8 +120,12 @@ export async function createImportBatch(input: CreateImportBatchInput) {
     },
   });
 
-  void runImportBatch(batch.id).catch((err) => {
-    console.error(`Import batch ${batch.id} crashed:`, err);
+  after(async () => {
+    try {
+      await runImportBatch(batch.id);
+    } catch (err) {
+      console.error(`Import batch ${batch.id} crashed:`, err);
+    }
   });
 
   return batch;

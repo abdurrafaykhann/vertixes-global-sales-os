@@ -23,9 +23,10 @@ export async function updateWorkflowRun(
   id: string,
   data: {
     status?: WorkflowStatus;
-    currentStage?: string;
+    currentStage?: string | null;
     progress?: number;
     errorMessage?: string | null;
+    n8nExecutionId?: string | null;
     startedAt?: Date;
     finishedAt?: Date;
   },
@@ -41,5 +42,14 @@ export async function getLatestWorkflowRunForLead(leadId: string) {
   return db.workflowRun.findFirst({
     where: { leadId },
     orderBy: { createdAt: "desc" },
+  });
+}
+
+/** Cross-lead rollup for the /workflows monitoring page — every WorkflowRun, newest first. */
+export async function listWorkflowRuns() {
+  return db.workflowRun.findMany({
+    orderBy: { createdAt: "desc" },
+    take: 200,
+    include: { company: true, lead: true },
   });
 }

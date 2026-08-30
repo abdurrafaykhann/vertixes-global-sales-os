@@ -62,13 +62,21 @@ export function mapRow(row: Record<string, string>, mapping: ColumnMapping): Map
       source: get("source"),
     },
     contact:
-      contactName || get("email") || get("phone") || get("linkedinUrl") || get("jobTitle")
+      contactName ||
+      get("email") ||
+      get("phone") ||
+      get("linkedinUrl") ||
+      get("facebookUrl") ||
+      get("instagramUrl") ||
+      get("jobTitle")
         ? {
             name: contactName,
             jobTitle: get("jobTitle"),
             email: get("email"),
             phone: get("phone"),
             linkedinUrl: get("linkedinUrl"),
+            facebookUrl: get("facebookUrl"),
+            instagramUrl: get("instagramUrl"),
           }
         : undefined,
     externalId: get("externalId"),

@@ -27,6 +27,8 @@ export interface IngestContactInput {
   email?: string;
   phone?: string;
   linkedinUrl?: string;
+  facebookUrl?: string;
+  instagramUrl?: string;
 }
 
 export interface IngestLeadInput {
@@ -167,9 +169,12 @@ export async function ingestLead(input: IngestLeadInput): Promise<IngestResult> 
 
   if (!company) throw new Error("Failed to resolve company for lead ingestion");
 
-  // Contact — same duplicate-aware logic, scoped by email.
+  // Contact — same duplicate-aware logic, scoped by email. A contact
+  // with only a phone/email and no known person (common from
+  // OpenStreetMap discovery) is still real, contactable data and must
+  // not be silently dropped just because no name was given.
   let contactId: string | null = null;
-  if (input.contact?.name || input.contact?.email) {
+  if (input.contact?.name || input.contact?.email || input.contact?.phone) {
     const existingContact = input.contact.email
       ? await findExistingContactByEmail(input.contact.email, index)
       : null;
@@ -183,18 +188,25 @@ export async function ingestLead(input: IngestLeadInput): Promise<IngestResult> 
             jobTitle: existingContact.jobTitle ?? input.contact.jobTitle ?? undefined,
             phone: existingContact.phone ?? input.contact.phone ?? undefined,
             linkedinUrl: existingContact.linkedinUrl ?? input.contact.linkedinUrl ?? undefined,
+            facebookUrl: existingContact.facebookUrl ?? input.contact.facebookUrl ?? undefined,
+            instagramUrl: existingContact.instagramUrl ?? input.contact.instagramUrl ?? undefined,
           },
         });
       }
-    } else if (input.contact.name) {
+    } else {
       const contact = await db.contact.create({
         data: {
           companyId: company.id,
-          name: input.contact.name,
+          // No named person was found — "General Contact" labels this
+          // as the company's general channel rather than implying
+          // (fabricating) a specific person's identity.
+          name: input.contact.name ?? "General Contact",
           jobTitle: input.contact.jobTitle,
           email: input.contact.email ? normalizeEmail(input.contact.email) : undefined,
           phone: input.contact.phone,
           linkedinUrl: input.contact.linkedinUrl,
+          facebookUrl: input.contact.facebookUrl,
+          instagramUrl: input.contact.instagramUrl,
         },
       });
       contactId = contact.id;

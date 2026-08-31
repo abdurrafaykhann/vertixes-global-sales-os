@@ -48,7 +48,9 @@ async function classifyReply(body: string, subject: string | null, companyName: 
     "a low confidence, not a padded number). PRICE takes priority over every other intent: if the reply",
     "asks about cost, pricing, quotes, or budget ANYWHERE in the text — even if it also expresses",
     "interest or asks other questions — the intent must be PRICE, never INTERESTED or QUESTION. Only",
-    "use INTERESTED when there is no pricing question at all. Base this only on the actual text given,",
+    "use INTERESTED when there is no pricing question at all. Use REFERRAL when the reply points to a",
+    "different, named person to contact instead. Use OUT_OF_OFFICE for an automated out-of-office/",
+    "vacation auto-reply, never a real human response. Base this only on the actual text given,",
     "never guess beyond what's written. Respond with JSON matching the given schema only.",
   ].join(" ");
   const userMessage = [`From: a contact at ${companyName}`, `Subject: ${subject ?? "(none)"}`, "", body].join(

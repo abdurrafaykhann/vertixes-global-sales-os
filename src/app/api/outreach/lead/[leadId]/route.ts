@@ -16,7 +16,13 @@ export async function GET(_req: Request, { params }: { params: Promise<{ leadId:
   const outreach = opportunity
     ? await db.outreach.findUnique({
         where: { opportunityId: opportunity.id },
-        include: { followUps: { orderBy: { sequenceStep: "asc" } } },
+        include: {
+          contact: true,
+          followUps: { orderBy: { sequenceStep: "asc" } },
+          strategy: true,
+          variants: { orderBy: { score: "desc" } },
+          qualityCheck: true,
+        },
       })
     : null;
 

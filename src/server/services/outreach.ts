@@ -1,9 +1,9 @@
 import { db } from "@/server/db";
+import type { Prisma } from "@prisma/client";
 import { getAIProvider } from "@/server/providers/get-ai-provider";
 import { getEmailProvider } from "@/server/providers/get-email-provider";
 import { EmailProviderNotConfiguredError } from "@/server/providers/email-provider";
 import { getLatestResearchBundle } from "./research-retrieval";
-import { getLatestReadyConcept, previewUrlFor } from "./website-concept";
 import { checkOutreachQuality, type QualityCheckResult } from "./outreach-quality";
 import { logActivity } from "./activity";
 import {
@@ -11,8 +11,12 @@ import {
   recordDailySendUsage,
   getFollowUpDayOffsets,
 } from "./settings";
-import { outreachDraftResultSchema, followUpDraftResultSchema } from "@/lib/validation/outreach";
+import { followUpDraftResultSchema } from "@/lib/validation/outreach";
 import { hasUnsubscribed } from "./conversations";
+import { buildStrategistContext, runOutreachStrategist } from "./outreach-strategist";
+import { generateOutreachVariants, buildOutreachFactsList } from "./outreach-variants";
+import { checkOutreachQualityAI } from "./outreach-qc";
+import type { QcResult } from "@/lib/validation/outreach-strategist";
 
 export class OutreachQualityError extends Error {
   constructor(public readonly quality: QualityCheckResult) {
@@ -24,6 +28,18 @@ export class OutreachQualityError extends Error {
           : "Draft failed the quality filter — it doesn't cite any concrete fact from the research.",
     );
     this.name = "OutreachQualityError";
+  }
+}
+
+// Distinct from OutreachQualityError (the cheap, deterministic regex
+// gate) — this is a REJECT from the AI-reviewed Outreach Quality
+// Control pass (docs/workflows.md §Outreach Quality Control). Thrown
+// before anything is ever written to the database, same guarantee as
+// the regex gate: a non-compliant draft never reaches Pending Approval.
+export class OutreachQcRejectedError extends Error {
+  constructor(public readonly qc: QcResult) {
+    super(`Draft rejected by Outreach Quality Control: ${qc.reasons.join("; ") || "failed one or more checks."}`);
+    this.name = "OutreachQcRejectedError";
   }
 }
 
@@ -43,14 +59,7 @@ const STOP_FOLLOWUP_STATUSES = new Set([
 ]);
 
 function buildFactsList(bundle: NonNullable<Awaited<ReturnType<typeof getLatestResearchBundle>>>) {
-  const facts: string[] = [];
-  for (const p of bundle.problems) {
-    facts.push(`Problem: ${p.statement}${p.whyItMatters ? ` — ${p.whyItMatters}` : ""}`);
-  }
-  for (const e of bundle.evidence) {
-    facts.push(`Evidence: ${e.statement}`);
-  }
-  return { facts, text: facts.map((f, i) => `[${i}] ${f}`).join("\n") };
+  return buildOutreachFactsList(bundle);
 }
 
 function pickContact(contacts: { id: string; email: string | null }[]) {
@@ -61,9 +70,14 @@ function pickContact(contacts: { id: string; email: string | null }[]) {
  * Generates (or regenerates) the single Outreach draft for an
  * Opportunity — one row per Opportunity forever (unique constraint),
  * which is the duplicate-outreach-prevention mechanism: an Opportunity
- * already sent can never get a second draft. Throws OutreachQualityError
- * if the draft fails the banned-phrase/fact-citation gate rather than
- * ever saving a non-compliant draft as Pending Approval.
+ * already sent can never get a second draft.
+ *
+ * Full chain, per docs/workflows.md §Outreach Strategist: LEAD →
+ * RESEARCH → SIGNAL → OPPORTUNITY → VERTIXES SOLUTION → OUTREACH
+ * STRATEGY → 3 scored candidate EMAILs → QUALITY CONTROL (regex, then
+ * AI-reviewed) → HUMAN APPROVAL → SEND. Throws OutreachQualityError or
+ * OutreachQcRejectedError — and writes nothing at all — if either gate
+ * fails, so a non-compliant draft can never reach Pending Approval.
  */
 export async function generateOutreachDraft(opportunityId: string) {
   const opportunity = await db.opportunity.findUnique({
@@ -78,89 +92,81 @@ export async function generateOutreachDraft(opportunityId: string) {
     throw new Error("Outreach for this opportunity has already been sent — it cannot be re-drafted.");
   }
 
-  const bundle = await getLatestResearchBundle(opportunity.companyId);
-  if (!bundle) throw new Error("No research found for this company — run Research first.");
+  // --- SIGNAL/OPPORTUNITY/SOLUTION — the Outreach Strategist ---
+  const ctx = await buildStrategistContext(opportunity);
+  const strategy = await runOutreachStrategist(opportunity.company, ctx);
 
-  const { facts, text: factsText } = buildFactsList(bundle);
-  const ai = await getAIProvider();
+  // --- 3 scored candidate EMAILs, best one selected ---
+  const { facts, text: factsText } = buildOutreachFactsList(ctx.bundle);
+  const generation = await generateOutreachVariants(opportunity.company, strategy, ctx, factsText);
+  const selected = generation.variants[generation.selectedIndex] ?? generation.variants[0];
+  const citedFacts = selected.citedFactIndexes.filter((i) => i >= 0 && i < facts.length).map((i) => facts[i]);
 
-  const websiteConcept = await getLatestReadyConcept(opportunity.companyId);
-
-  const systemPrompt = [
-    "You write cold outreach emails for Vertixes Global, an AI automation agency, to prospective",
-    "clients. Every email must be short (under 150 words), specific, and reference at least one",
-    "concrete fact from the numbered list given below — weave it naturally into the prose. Separately,",
-    "list which fact indexes you used in the citedFactIndexes JSON field — that field is metadata only,",
-    "never mention it, its name, or its indexes inside the email text itself. Never use: \"Dear",
-    "Sir/Madam\", \"Hope you're doing well\", \"I came across your amazing company\", or similar generic",
-    "AI-sales-sounding openers. Never invent facts, figures, or claims not supported by the research",
-    "given. The body must be complete, ready-to-send prose — never include a bracketed placeholder like",
-    "\"[Your Name]\" or \"[Company]\"; if you sign off, sign as \"The Vertixes Global team\". End with a",
-    "soft, specific call to action — not a generic \"let's hop on a call\". Never propose or imply a",
-    "specific date or time for a call/demo/meeting (e.g. \"next Tuesday at 10am\") — no real availability",
-    "has been confirmed, so that would be a fabricated commitment; instead invite them to suggest a time",
-    "or ask a specific next-step question.",
-    websiteConcept
-      ? "A real website concept has already been generated for this company (given below) — if it fits" +
-        " naturally, you may reference that a concept/preview is ready and include its exact preview URL" +
-        " verbatim; never alter the URL or invent a different one."
-      : null,
-    "Respond with JSON matching the given schema only.",
-  ]
-    .filter(Boolean)
-    .join(" ");
-
-  const userMessage = [
-    `Company: ${opportunity.company.name}`,
-    bundle.salesIntelligence?.salesAngle ? `Sales angle: ${bundle.salesIntelligence.salesAngle}` : null,
-    bundle.salesIntelligence?.recommendedCta ? `Recommended CTA: ${bundle.salesIntelligence.recommendedCta}` : null,
-    websiteConcept
-      ? `Website concept preview URL: ${previewUrlFor(websiteConcept.previewToken)}\nWebsite concept pitch: ${websiteConcept.redesignPitch}`
-      : null,
-    "",
-    "Numbered facts (cite by index):",
-    factsText || "(no facts available)",
-  ]
-    .filter(Boolean)
-    .join("\n");
-
-  const res = await ai.complete({
-    task: "outreach.generate",
-    systemPrompt,
-    messages: [{ role: "user", content: userMessage }],
-    responseSchema: outreachDraftResultSchema,
-  });
-  const draft = res.parsed!;
-
-  const citedFacts = draft.citedFactIndexes.filter((i) => i >= 0 && i < facts.length).map((i) => facts[i]);
-
-  const quality = checkOutreachQuality(`${draft.subject}\n${draft.body}`, citedFacts.length);
+  // --- QUALITY CONTROL: deterministic gate first (cheap), then AI-reviewed ---
+  const quality = checkOutreachQuality(`${selected.subject}\n${selected.body}`, citedFacts.length);
   if (!quality.passed) throw new OutreachQualityError(quality);
+
+  const qc = await checkOutreachQualityAI(opportunity.companyId, strategy, selected.subject, selected.body, citedFacts);
+  if (!qc.passed) throw new OutreachQcRejectedError(qc);
 
   const contact = pickContact(opportunity.company.contacts);
 
-  const data = {
-    leadId: opportunity.leadId,
-    companyId: opportunity.companyId,
-    contactId: contact?.id,
-    status: "PENDING_APPROVAL" as const,
-    subject: draft.subject,
-    body: draft.body,
-    citedFacts,
-    rejectionReason: null,
-  };
+  // --- Persist everything together — nothing above this line is ever written on a REJECT ---
+  const outreach = await db.$transaction(async (tx) => {
+    const data = {
+      leadId: opportunity.leadId!,
+      companyId: opportunity.companyId,
+      contactId: contact?.id,
+      status: "PENDING_APPROVAL" as const,
+      subject: selected.subject,
+      body: selected.body,
+      citedFacts,
+      angle: selected.angle,
+      framework: selected.framework,
+      subjectCandidates: generation.subjectCandidates as Prisma.InputJsonValue,
+      rejectionReason: null,
+    };
 
-  const outreach = await db.outreach.upsert({
-    where: { opportunityId },
-    create: { opportunityId, ...data },
-    update: data,
+    const row = await tx.outreach.upsert({
+      where: { opportunityId },
+      create: { opportunityId, ...data },
+      update: data,
+    });
+
+    await tx.outreachStrategy.upsert({
+      where: { outreachId: row.id },
+      create: { outreachId: row.id, ...strategy },
+      update: { ...strategy },
+    });
+
+    await tx.outreachVariant.deleteMany({ where: { outreachId: row.id } });
+    await tx.outreachVariant.createMany({
+      data: generation.variants.map((v, i) => ({
+        outreachId: row.id,
+        angle: v.angle,
+        framework: v.framework,
+        subject: v.subject,
+        body: v.body,
+        score: v.score,
+        scoreReasoning: v.scoreReasoning,
+        selected: i === generation.selectedIndex,
+      })),
+    });
+
+    await tx.outreachQualityCheck.upsert({
+      where: { outreachId: row.id },
+      create: { outreachId: row.id, passed: qc.passed, dimensions: qc.dimensions as Prisma.InputJsonValue, reasons: qc.reasons },
+      update: { passed: qc.passed, dimensions: qc.dimensions as Prisma.InputJsonValue, reasons: qc.reasons },
+    });
+
+    return row;
   });
 
   await logActivity({
     companyId: opportunity.companyId,
     leadId: opportunity.leadId,
     type: "OUTREACH_DRAFTED",
-    message: `Outreach draft ${existing ? "regenerated" : "generated"} for ${opportunity.company.name}.`,
+    message: `Outreach draft ${existing ? "regenerated" : "generated"} for ${opportunity.company.name} (${selected.angle}/${selected.framework}, confidence ${strategy.confidence}).`,
   });
 
   return outreach;
@@ -305,7 +311,15 @@ export async function approveAndSendOutreach(id: string, userId: string) {
 export function listOutreach() {
   return db.outreach.findMany({
     orderBy: { createdAt: "desc" },
-    include: { company: true, contact: true, opportunity: true, followUps: true },
+    include: {
+      company: true,
+      contact: true,
+      opportunity: true,
+      followUps: true,
+      strategy: true,
+      variants: { orderBy: { score: "desc" } },
+      qualityCheck: true,
+    },
   });
 }
 

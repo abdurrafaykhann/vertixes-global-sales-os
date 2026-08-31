@@ -847,33 +847,123 @@ enum OutreachStatus {
 // GENERATING → PENDING_APPROVAL → [Edit]/[Regenerate] → APPROVED
 // lifecycle, minus version history — not required by the Phase 6 spec).
 model Outreach {
-  id              String         @id @default(cuid())
-  opportunityId   String         @unique
-  opportunity     Opportunity    @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
-  leadId          String
-  lead            Lead           @relation(fields: [leadId], references: [id], onDelete: Cascade)
-  companyId       String
-  company         Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  contactId       String?
-  contact         Contact?       @relation(fields: [contactId], references: [id], onDelete: SetNull)
-  status          OutreachStatus @default(DRAFTING)
-  subject         String
-  body            String
-  citedFacts      String[]
-  rejectionReason String?
-  approvedById    String?
-  approvedBy      User?          @relation(fields: [approvedById], references: [id])
-  approvedAt      DateTime?
-  sentAt          DateTime?
-  failedReason    String?
-  createdAt       DateTime       @default(now())
-  updatedAt       DateTime       @updatedAt
+  id                String             @id @default(cuid())
+  opportunityId     String             @unique
+  opportunity       Opportunity        @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  leadId            String
+  lead              Lead               @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  companyId         String
+  company           Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  contactId         String?
+  contact           Contact?           @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  status            OutreachStatus     @default(DRAFTING)
+  subject           String
+  body              String
+  citedFacts        String[]
+  // The chosen candidate's angle/framework, denormalized onto the row
+  // itself (not just reachable via `variants`) so analytics can group
+  // by them without a join. subjectCandidates holds the 3-5 alternate
+  // subject lines the strategist considered for the winning variant —
+  // see OutreachStrategist §9.
+  angle             OutreachAngle?
+  framework         OutreachFramework?
+  subjectCandidates Json?
+  rejectionReason   String?
+  approvedById      String?
+  approvedBy        User?              @relation(fields: [approvedById], references: [id])
+  approvedAt        DateTime?
+  sentAt            DateTime?
+  failedReason      String?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
 
   followUps    FollowUp[]
   conversation Conversation?
+  strategy     OutreachStrategy?
+  variants     OutreachVariant[]
+  qualityCheck OutreachQualityCheck?
 
   @@index([status])
   @@index([leadId])
+}
+
+enum RelevanceLevel {
+  HIGH
+  MEDIUM
+  LOW
+}
+
+// The single "why are we contacting this person" artifact — produced
+// once per Outreach, before any email is drafted, and shown to the
+// human reviewer alongside the email itself (never just the finished
+// email on its own). See docs/workflows.md §Outreach Strategist.
+model OutreachStrategy {
+  id                     String         @id @default(cuid())
+  outreachId             String         @unique
+  outreach               Outreach       @relation(fields: [outreachId], references: [id], onDelete: Cascade)
+  signal                 String
+  evidenceStatement      String
+  evidenceSourceUrl      String?
+  opportunitySummary     String
+  vertixesSolution       String
+  decisionMakerRelevance RelevanceLevel
+  outreachAngle          String
+  cta                    String
+  confidence             Int
+  createdAt              DateTime       @default(now())
+}
+
+enum OutreachAngle {
+  OPPORTUNITY
+  PROBLEM
+  INSIGHT
+}
+
+enum OutreachFramework {
+  OBSERVATION
+  QUESTION
+  AI_RETROFIT
+  WEBSITE_DIGITAL
+  HIRING_SIGNAL
+}
+
+// Up to 3 internally-scored candidate emails generated per Outreach —
+// the unselected ones are kept (not discarded) purely for analytics
+// ("which angle/framework tends to win") and so a human reviewer can
+// see what else was considered. The prospect only ever sees the
+// `selected` one, which is copied onto Outreach.subject/body.
+model OutreachVariant {
+  id             String            @id @default(cuid())
+  outreachId     String
+  outreach       Outreach          @relation(fields: [outreachId], references: [id], onDelete: Cascade)
+  angle          OutreachAngle
+  framework      OutreachFramework
+  subject        String
+  body           String
+  score          Int
+  scoreReasoning String
+  selected       Boolean           @default(false)
+  createdAt      DateTime          @default(now())
+
+  @@index([outreachId])
+}
+
+// AI-reviewed quality gate that runs in addition to (never instead of)
+// the deterministic banned-phrase/placeholder check in
+// outreach-quality.ts — the itemized dimensions from
+// docs/workflows.md §Outreach Quality Control. `dimensions` holds one
+// {ok, note} pair per check (evidence, relevance, personalization,
+// opportunity, vertixesFit, naturalness, brevity, cta, hype,
+// fabrication, spamRisk, repetition) — kept as Json, matching the
+// SalesIntelligence convention for structured-but-flexible AI output.
+model OutreachQualityCheck {
+  id         String   @id @default(cuid())
+  outreachId String   @unique
+  outreach   Outreach @relation(fields: [outreachId], references: [id], onDelete: Cascade)
+  passed     Boolean
+  dimensions Json
+  reasons    String[]
+  createdAt  DateTime @default(now())
 }
 
 enum FollowUpStatus {
@@ -927,6 +1017,8 @@ enum ReplyIntent {
   REQUEST_CASE_STUDY
   REQUEST_MEETING
   LATER
+  REFERRAL
+  OUT_OF_OFFICE
   UNSUBSCRIBE
   UNKNOWN
 }

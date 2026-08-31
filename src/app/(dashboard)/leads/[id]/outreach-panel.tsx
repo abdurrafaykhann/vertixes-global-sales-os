@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { OutreachReviewPanel } from "@/components/outreach/outreach-review-panel";
+import type { OutreachQualityCheckData, OutreachStrategyData, OutreachVariantData } from "@/components/outreach/outreach-review-types";
 
 interface FollowUpRow {
   id: string;
@@ -16,10 +18,17 @@ interface OutreachRow {
   subject: string;
   body: string;
   citedFacts: string[];
+  angle: "OPPORTUNITY" | "PROBLEM" | "INSIGHT" | null;
+  framework: string | null;
+  subjectCandidates: string[] | null;
   rejectionReason: string | null;
   failedReason: string | null;
   sentAt: string | null;
   followUps: FollowUpRow[];
+  contact: { name: string; email: string | null; jobTitle: string | null } | null;
+  strategy: OutreachStrategyData | null;
+  variants: OutreachVariantData[];
+  qualityCheck: OutreachQualityCheckData | null;
 }
 
 interface OpportunityRow {
@@ -210,9 +219,20 @@ export function OutreachPanel({ leadId }: { leadId: string }) {
 
         {outreach && (
           <>
-            <div className="rounded-md bg-surface p-3 text-sm mb-3">
-              <div className="font-medium mb-1">{outreach.subject}</div>
-              <p className="whitespace-pre-wrap text-muted">{outreach.body}</p>
+            <div className="mb-3">
+              <OutreachReviewPanel
+                data={{
+                  subject: outreach.subject,
+                  body: outreach.body,
+                  angle: outreach.angle,
+                  framework: outreach.framework,
+                  subjectCandidates: outreach.subjectCandidates,
+                  contact: outreach.contact,
+                  strategy: outreach.strategy,
+                  variants: outreach.variants,
+                  qualityCheck: outreach.qualityCheck,
+                }}
+              />
             </div>
 
             {outreach.rejectionReason && (

@@ -9,6 +9,8 @@ export const REPLY_INTENTS = [
   "REQUEST_CASE_STUDY",
   "REQUEST_MEETING",
   "LATER",
+  "REFERRAL",
+  "OUT_OF_OFFICE",
   "UNSUBSCRIBE",
   "UNKNOWN",
 ] as const;

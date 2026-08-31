@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/server/auth";
 import { db } from "@/server/db";
-import { generateOutreachDraft, OutreachQualityError } from "@/server/services/outreach";
+import { generateOutreachDraft, OutreachQualityError, OutreachQcRejectedError } from "@/server/services/outreach";
 
 export async function POST(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const session = await auth();
@@ -17,6 +17,9 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
   } catch (err) {
     if (err instanceof OutreachQualityError) {
       return NextResponse.json({ error: err.message, quality: err.quality }, { status: 422 });
+    }
+    if (err instanceof OutreachQcRejectedError) {
+      return NextResponse.json({ error: err.message, qc: err.qc }, { status: 422 });
     }
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Failed to regenerate outreach draft." },

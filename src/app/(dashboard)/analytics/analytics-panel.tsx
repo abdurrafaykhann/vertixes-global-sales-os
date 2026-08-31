@@ -20,6 +20,21 @@ interface Snapshot {
   campaigns: { id: string; name: string; total: number; opportunities: number; won: number }[];
   industries: { industry: string; total: number; won: number }[];
   revenue: { wonCount: number; trackedCount: number; trackedTotal: number; hasAnyData: boolean };
+  outreachPatterns: {
+    totalSent: number;
+    byAngle: PatternBucket[];
+    byFramework: PatternBucket[];
+    byContactSeniority: PatternBucket[];
+  };
+}
+
+interface PatternBucket {
+  key: string;
+  sent: number;
+  replied: number;
+  meetingPlus: number;
+  replyRate: number | null;
+  meetingRate: number | null;
 }
 
 function Bar({ value, max, label, sub }: { value: number; max: number; label: string; sub?: string }) {
@@ -44,6 +59,38 @@ function RateCard({ label, value, detail }: { label: string; value: number | nul
       <div className="text-xs text-muted uppercase tracking-wider">{label}</div>
       <div className="text-lg font-semibold mt-1">{value === null ? "—" : `${value}%`}</div>
       <div className="text-xs text-muted mt-1">{detail}</div>
+    </div>
+  );
+}
+
+function PatternTable({ label, buckets }: { label: string; buckets: PatternBucket[] }) {
+  return (
+    <div>
+      <h3 className="text-xs font-medium text-muted uppercase tracking-wide mb-2">{label}</h3>
+      {buckets.length === 0 ? (
+        <p className="text-xs text-muted">No sent outreach yet.</p>
+      ) : (
+        <table className="w-full text-xs">
+          <thead className="text-muted">
+            <tr>
+              <th className="text-left font-medium py-1">{label}</th>
+              <th className="text-right font-medium py-1">Sent</th>
+              <th className="text-right font-medium py-1">Reply rate</th>
+              <th className="text-right font-medium py-1">Meeting+ rate</th>
+            </tr>
+          </thead>
+          <tbody>
+            {buckets.map((b) => (
+              <tr key={b.key} className="border-t border-border">
+                <td className="py-1.5">{b.key.charAt(0) + b.key.slice(1).toLowerCase().replaceAll("_", " ")}</td>
+                <td className="text-right py-1.5">{b.sent}</td>
+                <td className="text-right py-1.5">{b.replyRate === null ? "—" : `${b.replyRate}%`}</td>
+                <td className="text-right py-1.5">{b.meetingRate === null ? "—" : `${b.meetingRate}%`}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
     </div>
   );
 }
@@ -142,6 +189,20 @@ export function AnalyticsPanel() {
               ))}
             </div>
           )}
+        </div>
+      </div>
+
+      <div className="rounded-lg border border-border p-4">
+        <h2 className="text-sm font-medium mb-1">Outreach patterns</h2>
+        <p className="text-xs text-muted mb-3">
+          {data.outreachPatterns.totalSent} email{data.outreachPatterns.totalSent === 1 ? "" : "s"} sent so far —
+          real reply/meeting outcomes by angle, framework, and contact seniority. Small buckets aren&apos;t hidden;
+          weigh a low-N row accordingly.
+        </p>
+        <div className="grid grid-cols-3 gap-6">
+          <PatternTable label="Angle" buckets={data.outreachPatterns.byAngle} />
+          <PatternTable label="Framework" buckets={data.outreachPatterns.byFramework} />
+          <PatternTable label="Contact seniority" buckets={data.outreachPatterns.byContactSeniority} />
         </div>
       </div>
 

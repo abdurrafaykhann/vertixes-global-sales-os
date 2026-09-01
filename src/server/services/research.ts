@@ -75,7 +75,9 @@ export async function startResearch(leadId: string) {
  * runOrTriggerResearch resolves) and an n8n-driven run (polls until the
  * n8n callback marks it COMPLETED/FAILED).
  */
-export async function runResearchAndAwaitCompletion(leadId: string): Promise<{ jobId: string; status: string }> {
+export async function runResearchAndAwaitCompletion(
+  leadId: string,
+): Promise<{ jobId: string; status: string; errorMessage: string | null }> {
   const lead = await db.lead.findUnique({ where: { id: leadId }, include: { company: true } });
   if (!lead) throw new Error("Lead not found");
 
@@ -107,7 +109,7 @@ export async function runResearchAndAwaitCompletion(leadId: string): Promise<{ j
     finalJob = await getWorkflowRun(job.id);
   }
 
-  return { jobId: job.id, status: finalJob?.status ?? "FAILED" };
+  return { jobId: job.id, status: finalJob?.status ?? "FAILED", errorMessage: finalJob?.errorMessage ?? null };
 }
 
 /**

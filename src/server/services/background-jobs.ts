@@ -21,12 +21,16 @@ import { logActivity } from "./activity";
  * any browser tab is open — closing the laptop does not stop it.
  */
 
-// Tick route's own maxDuration is 60s (see the route file) — a job is
-// only truly "stalled" once it's had time to both finish an in-flight
-// tick AND fail to dispatch the next one, so this needs real margin
-// above 60s or a self-heal could race a merely-slow-but-legitimate tick
-// and double-process the same lead.
-const TICK_STALE_MS = 120_000;
+// Confirmed live: the self-chain's own dispatch (triggerTick) does not
+// reliably land every time on this platform — a stalled job has needed
+// the self-heal below to recover, repeatedly, in production. Since
+// AUTO_PIPELINE now processes one STAGE per tick (not a whole 3-stage
+// lead), a legitimate in-flight tick finishes in well under a minute in
+// practice, so this can stay short without risking a false self-heal
+// racing real work — short enough that the Jobs page's own 4s polling
+// loop effectively becomes the reliable driver whenever it's open, and
+// any other status check nudges a stalled job back to life quickly too.
+const TICK_STALE_MS = 20_000;
 
 interface JobResultEntry {
   leadId: string;
@@ -173,7 +177,15 @@ async function processOneStage(kind: BackgroundJobKind, leadId: string): Promise
     try {
       const research = await runResearchAndAwaitCompletion(leadId);
       if (research.status !== "COMPLETED") {
-        return { leadDone: true, entry: { leadId, companyName, ok: false, error: `Research ended with status ${research.status}.` } };
+        return {
+          leadDone: true,
+          entry: {
+            leadId,
+            companyName,
+            ok: false,
+            error: research.errorMessage ?? `Research ended with status ${research.status}.`,
+          },
+        };
       }
       return { leadDone: true, entry: { leadId, companyName, ok: true, error: null } };
     } catch (err) {
@@ -195,7 +207,15 @@ async function processOneStage(kind: BackgroundJobKind, leadId: string): Promise
     try {
       const research = await runResearchAndAwaitCompletion(leadId);
       if (research.status !== "COMPLETED") {
-        return { leadDone: true, entry: { leadId, companyName, ok: false, error: `Research ended with status ${research.status}.` } };
+        return {
+          leadDone: true,
+          entry: {
+            leadId,
+            companyName,
+            ok: false,
+            error: research.errorMessage ?? `Research ended with status ${research.status}.`,
+          },
+        };
       }
     } catch (err) {
       return { leadDone: true, entry: { leadId, companyName, ok: false, error: `Research failed: ${errMsg(err)}` } };

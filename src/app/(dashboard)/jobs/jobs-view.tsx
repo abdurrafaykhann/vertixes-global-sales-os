@@ -78,6 +78,14 @@ export function JobsView() {
     });
   }
 
+  async function cancelJob(id: string) {
+    if (!window.confirm("Cancel this job? Leads already processed keep their results — only the ones not reached yet are left undone.")) return;
+    const res = await fetch(`/api/jobs/${id}/cancel`, { method: "POST" });
+    if (!res.ok) return;
+    const data = await res.json();
+    setJobs((prev) => prev.map((j) => (j.id === id ? { ...j, ...data.job } : j)));
+  }
+
   return (
     <div className="flex flex-col gap-6 p-8 max-w-4xl">
       <div>
@@ -109,9 +117,19 @@ export function JobsView() {
                     {new Date(job.createdAt).toLocaleString()} · {job.totalCount} lead(s)
                   </p>
                 </div>
-                <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium ${STATUS_STYLES[job.status]}`}>
-                  {job.status}
-                </span>
+                <div className="flex items-center gap-2">
+                  <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium ${STATUS_STYLES[job.status]}`}>
+                    {job.status}
+                  </span>
+                  {(job.status === "RUNNING" || job.status === "QUEUED") && (
+                    <button
+                      onClick={() => cancelJob(job.id)}
+                      className="text-xs text-danger hover:underline"
+                    >
+                      Cancel
+                    </button>
+                  )}
+                </div>
               </div>
 
               <div className="mt-3 w-full h-1.5 rounded-full bg-surface overflow-hidden">

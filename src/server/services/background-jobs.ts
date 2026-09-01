@@ -153,6 +153,24 @@ export async function listBackgroundJobs(limit = 20) {
   return jobs.map((job) => ({ ...job, etaSeconds: estimateEtaSeconds(job) }));
 }
 
+/**
+ * Stops a job in place — e.g. an accidental duplicate run competing
+ * for the same free-tier AI rate limits as another job. Reuses FAILED
+ * rather than adding a CANCELLED status: the tick guard already
+ * no-ops on any status other than QUEUED/RUNNING, so this is enough to
+ * stop the self-chain, and every lead already processed keeps its
+ * result — only the leads not yet reached are left undone.
+ */
+export async function cancelBackgroundJob(id: string) {
+  const job = await db.backgroundJob.findUnique({ where: { id } });
+  if (!job || job.status === "COMPLETED" || job.status === "FAILED") return job;
+
+  return db.backgroundJob.update({
+    where: { id },
+    data: { status: "FAILED", errorMessage: "Cancelled by user.", completedAt: new Date() },
+  });
+}
+
 function errMsg(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }

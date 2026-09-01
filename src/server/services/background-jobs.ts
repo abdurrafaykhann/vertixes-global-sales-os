@@ -33,6 +33,9 @@ import { logActivity } from "./activity";
 // stalled job takes forever to recover.
 const TICK_STALE_MS = 50_000;
 
+// See the retry-cap comment further down where this is used.
+const MAX_RESEARCH_ATTEMPTS_PER_LEAD = 3;
+
 interface JobResultEntry {
   leadId: string;
   companyName: string;
@@ -205,6 +208,30 @@ async function processOneStage(kind: BackgroundJobKind, leadId: string): Promise
   }
 
   if (lead.researchStatus !== "DONE") {
+    // Confirmed live: when a research chain gets hard-killed by the
+    // platform mid-flight (a real risk — it's several sequential AI
+    // calls, see runResearchPipeline), it never reaches a terminal
+    // COMPLETED/FAILED status, so lead.researchStatus stays "PENDING"
+    // forever and this AUTO_PIPELINE stage would otherwise retry the
+    // SAME lead on every tick indefinitely, wasting AI calls and
+    // blocking the rest of the job. Cap it: after a few genuine
+    // attempts, give up on this lead with a clear reason instead of
+    // looping forever.
+    const priorAttempts = await db.workflowRun.count({
+      where: { leadId, workflowType: "COMPANY_RESEARCH" },
+    });
+    if (priorAttempts >= MAX_RESEARCH_ATTEMPTS_PER_LEAD) {
+      return {
+        leadDone: true,
+        entry: {
+          leadId,
+          companyName,
+          ok: false,
+          error: `Research did not complete after ${priorAttempts} attempts — it likely keeps exceeding the platform's time limit for this company. Try running Research on it individually from the Leads page, or upgrade the Vercel plan for a longer function duration.`,
+        },
+      };
+    }
+
     try {
       const research = await runResearchAndAwaitCompletion(leadId);
       if (research.status !== "COMPLETED") {

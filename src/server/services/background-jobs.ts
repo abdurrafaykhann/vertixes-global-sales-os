@@ -5,7 +5,7 @@ import type { BackgroundJobKind, Prisma } from "@prisma/client";
 import { getAppBaseUrl } from "@/lib/app-url";
 import { runResearchAndAwaitCompletion } from "./research";
 import { qualifyLead } from "./lead-qualification";
-import { runAutoPipelineForOneLead } from "./auto-pipeline";
+import { generateOutreachDraft, OutreachQualityError, OutreachQcRejectedError } from "./outreach";
 import { logActivity } from "./activity";
 
 /**
@@ -132,36 +132,109 @@ export async function listBackgroundJobs(limit = 20) {
   return jobs.map((job) => ({ ...job, etaSeconds: estimateEtaSeconds(job) }));
 }
 
-async function processOneLead(kind: BackgroundJobKind, leadId: string): Promise<JobResultEntry> {
-  const lead = await db.lead.findUnique({ where: { id: leadId }, include: { company: true } });
-  if (!lead) return { leadId, companyName: "(unknown)", ok: false, error: "Lead not found." };
+function errMsg(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
 
-  try {
-    if (kind === "QUALIFY") {
+interface StageResult {
+  /** false = this lead needs another tick (one more stage); true = final outcome below. */
+  leadDone: boolean;
+  entry?: JobResultEntry;
+}
+
+/**
+ * Does exactly ONE unit of work, then returns. For QUALIFY/RESEARCH
+ * jobs that's the whole (single-AI-call-ish) lead. For AUTO_PIPELINE,
+ * a lead needs 3 stages (qualify, research, draft outreach) and a full
+ * chain can exceed even a generous tick budget — confirmed live: a
+ * tick got hard-killed by the platform mid-chain, wasting the AI calls
+ * already made and leaving the job stuck. So AUTO_PIPELINE does ONE
+ * STAGE per tick instead, re-deriving which stage is next from the
+ * lead's actual persisted state (leadScore, researchStatus, whether an
+ * Outreach row exists) rather than from job bookkeeping — that makes a
+ * killed-mid-flight tick naturally resume at the right stage next time
+ * instead of restarting the whole lead from scratch.
+ */
+async function processOneStage(kind: BackgroundJobKind, leadId: string): Promise<StageResult> {
+  const lead = await db.lead.findUnique({ where: { id: leadId }, include: { company: true } });
+  if (!lead) return { leadDone: true, entry: { leadId, companyName: "(unknown)", ok: false, error: "Lead not found." } };
+  const companyName = lead.company.name;
+
+  if (kind === "QUALIFY") {
+    try {
       await qualifyLead(leadId);
-      return { leadId, companyName: lead.company.name, ok: true, error: null };
+      return { leadDone: true, entry: { leadId, companyName, ok: true, error: null } };
+    } catch (err) {
+      return { leadDone: true, entry: { leadId, companyName, ok: false, error: errMsg(err) } };
     }
-    if (kind === "RESEARCH") {
+  }
+
+  if (kind === "RESEARCH") {
+    try {
       const research = await runResearchAndAwaitCompletion(leadId);
       if (research.status !== "COMPLETED") {
-        return { leadId, companyName: lead.company.name, ok: false, error: `Research ended with status ${research.status}.` };
+        return { leadDone: true, entry: { leadId, companyName, ok: false, error: `Research ended with status ${research.status}.` } };
       }
-      return { leadId, companyName: lead.company.name, ok: true, error: null };
+      return { leadDone: true, entry: { leadId, companyName, ok: true, error: null } };
+    } catch (err) {
+      return { leadDone: true, entry: { leadId, companyName, ok: false, error: errMsg(err) } };
     }
-    // AUTO_PIPELINE
-    const result = await runAutoPipelineForOneLead(leadId);
-    return { leadId, companyName: lead.company.name, ok: result.outreachDrafted, error: result.error };
+  }
+
+  // AUTO_PIPELINE, one stage at a time.
+  if (lead.leadScore == null) {
+    try {
+      await qualifyLead(leadId);
+    } catch (err) {
+      return { leadDone: true, entry: { leadId, companyName, ok: false, error: `Qualify failed: ${errMsg(err)}` } };
+    }
+    return { leadDone: false };
+  }
+
+  if (lead.researchStatus !== "DONE") {
+    try {
+      const research = await runResearchAndAwaitCompletion(leadId);
+      if (research.status !== "COMPLETED") {
+        return { leadDone: true, entry: { leadId, companyName, ok: false, error: `Research ended with status ${research.status}.` } };
+      }
+    } catch (err) {
+      return { leadDone: true, entry: { leadId, companyName, ok: false, error: `Research failed: ${errMsg(err)}` } };
+    }
+    return { leadDone: false };
+  }
+
+  const opportunity = await db.opportunity.findFirst({ where: { leadId }, orderBy: { createdAt: "desc" } });
+  if (!opportunity) {
+    return { leadDone: true, entry: { leadId, companyName, ok: false, error: "Research completed but no opportunity was scored — nothing to draft outreach for." } };
+  }
+
+  const existingOutreach = await db.outreach.findUnique({ where: { opportunityId: opportunity.id } });
+  if (existingOutreach) {
+    return { leadDone: true, entry: { leadId, companyName, ok: true, error: null } };
+  }
+
+  try {
+    await generateOutreachDraft(opportunity.id);
+    return { leadDone: true, entry: { leadId, companyName, ok: true, error: null } };
   } catch (err) {
-    return { leadId, companyName: lead.company.name, ok: false, error: err instanceof Error ? err.message : String(err) };
+    const message =
+      err instanceof OutreachQualityError || err instanceof OutreachQcRejectedError
+        ? `Outreach draft failed quality control: ${err.message}`
+        : `Outreach draft failed: ${errMsg(err)}`;
+    return { leadDone: true, entry: { leadId, companyName, ok: false, error: message } };
   }
 }
 
 /**
- * Processes exactly ONE lead, fully, then either fires the next tick or
- * marks the job COMPLETED. Idempotent against duplicate/racing ticks
- * (e.g. the self-heal in getBackgroundJob firing alongside a tick that
- * was just slow, not actually dead): a job already COMPLETED/FAILED, or
- * with no leads left to claim, is a no-op.
+ * Processes exactly ONE stage of ONE lead, then either fires the next
+ * tick or marks the job COMPLETED. Idempotent against duplicate/racing
+ * ticks (e.g. the self-heal in getBackgroundJob firing alongside a tick
+ * that was just slow, not actually dead): a job already COMPLETED/
+ * FAILED, or with no leads left to claim, is a no-op. Also idempotent
+ * against a tick that got hard-killed mid-stage — processOneStage
+ * re-derives the next stage from the lead's real persisted state, not
+ * from anything this function remembers, so a retry resumes correctly
+ * instead of redoing already-finished work.
  */
 export async function runBackgroundJobTick(jobId: string): Promise<void> {
   const job = await db.backgroundJob.findUnique({ where: { id: jobId } });
@@ -170,7 +243,11 @@ export async function runBackgroundJobTick(jobId: string): Promise<void> {
   const leadIds = job.leadIds as string[];
   const existingResults = (job.results as JobResultEntry[] | null) ?? [];
   const doneLeadIds = new Set(existingResults.map((r) => r.leadId));
-  const nextLeadId = leadIds.find((id) => !doneLeadIds.has(id));
+  // Keep working the lead already in progress (mid multi-stage
+  // AUTO_PIPELINE) rather than picking a new one each tick.
+  const currentLeadId =
+    job.currentLeadId && !doneLeadIds.has(job.currentLeadId) ? job.currentLeadId : undefined;
+  const nextLeadId = currentLeadId ?? leadIds.find((id) => !doneLeadIds.has(id));
 
   if (!nextLeadId) {
     // Nothing left — another tick (or this one, racing) already
@@ -197,14 +274,26 @@ export async function runBackgroundJobTick(jobId: string): Promise<void> {
     },
   });
 
-  const startedAt = Date.now();
-  const entry = await processOneLead(job.kind, nextLeadId);
-  const elapsedMs = Date.now() - startedAt;
+  const stage = await processOneStage(job.kind, nextLeadId);
 
+  if (!stage.leadDone) {
+    // One stage of a multi-stage lead finished — more remain. Don't
+    // touch processedCount/results (this lead isn't done), just keep
+    // the chain moving so the next stage runs as its own bounded tick.
+    triggerTick(jobId);
+    return;
+  }
+
+  const entry = stage.entry!;
   const results = [...existingResults, entry];
   const processedCount = results.length;
   const succeededCount = results.filter((r) => r.ok).length;
   const failedCount = processedCount - succeededCount;
+  // Note: for a multi-stage AUTO_PIPELINE lead this only reflects the
+  // FINAL stage's tick — earlier stages ran as separate ticks whose
+  // time isn't attributed here. The ETA this feeds is a rough estimate
+  // for that job kind, not exact; it's never used to gate correctness.
+  const elapsedMs = job.lastTickAt ? Date.now() - job.lastTickAt.getTime() : 0;
   const avgMsPerLead = job.avgMsPerLead
     ? Math.round((job.avgMsPerLead * (processedCount - 1) + elapsedMs) / processedCount)
     : elapsedMs;
@@ -221,7 +310,7 @@ export async function runBackgroundJobTick(jobId: string): Promise<void> {
       failedCount,
       avgMsPerLead,
       results: results as unknown as Prisma.InputJsonValue,
-      currentLeadId: nowDone ? null : job.currentLeadId,
+      currentLeadId: null,
       completedAt: nowDone ? new Date() : null,
       lastTickAt: new Date(),
     },

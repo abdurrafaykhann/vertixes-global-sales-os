@@ -115,19 +115,31 @@ function estimateEtaSeconds(job: {
   return Math.round((remaining * job.avgMsPerLead) / 1000);
 }
 
-export async function getBackgroundJob(id: string) {
-  const job = await db.backgroundJob.findUnique({ where: { id } });
-  if (!job) return null;
-
-  // Self-heal: if a job looks RUNNING but hasn't ticked in a while, the
-  // self-chain dispatch from the previous tick likely failed silently
-  // (transient network error, cold-start hiccup). Re-trigger it here so
-  // simply checking status — from anywhere, any time — nudges a stalled
-  // job back to life instead of requiring the original browser session.
+/**
+ * If a job looks RUNNING but hasn't ticked in a while, the self-chain
+ * dispatch from the previous tick (or even the very first one, from
+ * createBackgroundJob) likely failed silently (transient network
+ * error, cold-start hiccup) — confirmed live, more than once. Re-
+ * triggering it here means simply checking status, from anywhere, any
+ * time, nudges a stalled job back to life instead of requiring the
+ * original browser session. Must run for every RUNNING job any status
+ * check touches — including the Jobs page's LIST view, not just a
+ * single job's own page, or a job that stalls before anyone opens its
+ * individual page (e.g. it never got a first tick at all) sits there
+ * forever since nothing else calls this.
+ */
+function selfHealIfStale(job: { id: string; status: string; lastTickAt: Date | null }) {
   const stale =
     job.status === "RUNNING" &&
     (!job.lastTickAt || Date.now() - job.lastTickAt.getTime() > TICK_STALE_MS);
   if (stale) triggerTick(job.id);
+}
+
+export async function getBackgroundJob(id: string) {
+  const job = await db.backgroundJob.findUnique({ where: { id } });
+  if (!job) return null;
+
+  selfHealIfStale(job);
 
   return { ...job, etaSeconds: estimateEtaSeconds(job) };
 }
@@ -137,6 +149,7 @@ export async function listBackgroundJobs(limit = 20) {
     orderBy: { createdAt: "desc" },
     take: limit,
   });
+  for (const job of jobs) selfHealIfStale(job);
   return jobs.map((job) => ({ ...job, etaSeconds: estimateEtaSeconds(job) }));
 }
 

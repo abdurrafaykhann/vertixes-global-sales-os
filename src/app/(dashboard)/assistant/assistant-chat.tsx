@@ -18,10 +18,12 @@ interface ChatMessage {
   fileName?: string;
   action?: Action | null;
   matches?: MatchRow[];
-  confirmState?: "pending" | "running" | "done" | "cancelled";
+  confirmState?: "pending" | "running" | "job" | "done" | "cancelled";
   outcome?: string;
   isError?: boolean;
   batchId?: string;
+  jobId?: string;
+  jobProgress?: { processed: number; total: number; succeeded: number; failed: number; etaSeconds: number | null };
 }
 
 const ACTION_LABELS: Record<Action, string> = {
@@ -30,6 +32,16 @@ const ACTION_LABELS: Record<Action, string> = {
   delete: "Delete",
   auto_pipeline: "Full pipeline (qualify → research → draft outreach)",
 };
+
+function formatEta(seconds: number | null): string {
+  if (seconds == null) return "estimating...";
+  if (seconds <= 0) return "almost done";
+  if (seconds < 60) return `~${seconds}s remaining`;
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `~${minutes} min remaining`;
+  const hours = (minutes / 60).toFixed(1);
+  return `~${hours} hr remaining`;
+}
 
 let idCounter = 0;
 function nextId() {
@@ -51,10 +63,19 @@ export function AssistantChat() {
   const [busy, setBusy] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const intervalsRef = useRef<Set<ReturnType<typeof setInterval>>>(new Set());
 
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
   }, [messages]);
+
+  useEffect(() => {
+    const intervals = intervalsRef.current;
+    return () => {
+      intervals.forEach((i) => clearInterval(i));
+      intervals.clear();
+    };
+  }, []);
 
   function pushMessage(msg: Omit<ChatMessage, "id">) {
     const withId = { ...msg, id: nextId() };
@@ -71,6 +92,7 @@ export function AssistantChat() {
     const interval = setInterval(async () => {
       if (Date.now() - started > 5 * 60 * 1000) {
         clearInterval(interval);
+        intervalsRef.current.delete(interval);
         return;
       }
       const res = await fetch(`/api/leads/import/${id}`);
@@ -78,10 +100,11 @@ export function AssistantChat() {
       const data = await res.json();
       if (["COMPLETED", "FAILED", "CANCELLED"].includes(data.batch.status)) {
         clearInterval(interval);
+        intervalsRef.current.delete(interval);
         if (data.batch.status === "COMPLETED") {
           pushMessage({
             role: "assistant",
-            text: `Import finished — ${data.batch.importedCount} imported, ${data.batch.updatedCount} updated, ${data.batch.duplicateCount} duplicates skipped, ${data.batch.invalidCount} invalid. I'm now running qualify → research → draft outreach for each imported lead, one at a time, in the background. Every draft will land in Outreach as Pending Approval — nothing sends automatically. Check the Leads or Activity page to watch progress.`,
+            text: `Import finished — ${data.batch.importedCount} imported, ${data.batch.updatedCount} updated, ${data.batch.duplicateCount} duplicates skipped, ${data.batch.invalidCount} invalid. I'm now running qualify → research → draft outreach for each imported lead, one at a time, entirely on the server — it keeps going even if you close this tab. Every draft will land in Outreach as Pending Approval — nothing sends automatically. Track progress on the Jobs page.`,
           });
         } else {
           pushMessage({
@@ -92,6 +115,7 @@ export function AssistantChat() {
         }
       }
     }, 1500);
+    intervalsRef.current.add(interval);
   }
 
   async function sendText() {
@@ -156,6 +180,39 @@ export function AssistantChat() {
     else sendText();
   }
 
+  function pollJob(msgId: string, jobId: string) {
+    const interval = setInterval(async () => {
+      const res = await fetch(`/api/jobs/${jobId}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      const job = data.job;
+      if (!job) return;
+
+      updateMessage(msgId, {
+        jobProgress: {
+          processed: job.processedCount,
+          total: job.totalCount,
+          succeeded: job.succeededCount,
+          failed: job.failedCount,
+          etaSeconds: job.etaSeconds,
+        },
+      });
+
+      if (job.status === "COMPLETED" || job.status === "FAILED") {
+        clearInterval(interval);
+        intervalsRef.current.delete(interval);
+        const results: { companyName: string; ok: boolean; error: string | null }[] = job.results ?? [];
+        const failedDetail = results.filter((r) => !r.ok).map((r) => `${r.companyName}: ${r.error}`);
+        updateMessage(msgId, {
+          confirmState: "done",
+          outcome: `Done — ${job.succeededCount} of ${job.totalCount} lead(s) succeeded${job.failedCount > 0 ? `, ${job.failedCount} failed` : ""}.${failedDetail.length > 0 ? `\n${failedDetail.slice(0, 10).join("\n")}` : ""}`,
+          isError: job.succeededCount === 0 && job.totalCount > 0,
+        });
+      }
+    }, 4000);
+    intervalsRef.current.add(interval);
+  }
+
   async function confirmAction(msgId: string, action: Action, matches: MatchRow[]) {
     updateMessage(msgId, { confirmState: "running" });
     const res = await fetch("/api/command/execute", {
@@ -168,11 +225,21 @@ export function AssistantChat() {
       updateMessage(msgId, { confirmState: "pending", outcome: data.error ?? "Failed to run." });
       return;
     }
-    const errorDetail: string[] = data.errors ?? [];
+
+    if (data.kind === "job") {
+      updateMessage(msgId, {
+        confirmState: "job",
+        jobId: data.jobId,
+        jobProgress: { processed: 0, total: data.total, succeeded: 0, failed: 0, etaSeconds: null },
+      });
+      pollJob(msgId, data.jobId);
+      return;
+    }
+
     updateMessage(msgId, {
       confirmState: "done",
-      outcome: `${ACTION_LABELS[action]} started on ${data.succeeded} of ${data.total} lead(s)${data.failed > 0 ? ` — ${data.failed} failed` : ""}.${errorDetail.length > 0 ? `\n${errorDetail.join("\n")}` : ""}`,
-      isError: data.succeeded === 0 && errorDetail.length > 0,
+      outcome: `${ACTION_LABELS[action]} finished on ${data.succeeded} of ${data.total} lead(s)${data.failed > 0 ? ` — ${data.failed} failed` : ""}.`,
+      isError: data.succeeded === 0 && data.total > 0,
     });
   }
 
@@ -240,6 +307,27 @@ export function AssistantChat() {
               )}
               {m.confirmState === "running" && <p className="mt-2 text-xs opacity-70">Starting...</p>}
               {m.confirmState === "cancelled" && <p className="mt-2 text-xs opacity-70">Cancelled.</p>}
+              {m.confirmState === "job" && m.jobProgress && (
+                <div className="mt-2">
+                  <div className="w-full h-1.5 rounded-full bg-border overflow-hidden">
+                    <div
+                      className="h-full bg-accent transition-all"
+                      style={{
+                        width: `${m.jobProgress.total > 0 ? Math.round((m.jobProgress.processed / m.jobProgress.total) * 100) : 0}%`,
+                      }}
+                    />
+                  </div>
+                  <p className="mt-1 text-xs opacity-70">
+                    {m.jobProgress.processed} of {m.jobProgress.total} done · {formatEta(m.jobProgress.etaSeconds)}
+                    {" · "}
+                    runs on the server — safe to close this tab or your laptop, it keeps going. Check{" "}
+                    <Link href="/jobs" className="text-accent hover:underline">
+                      Jobs
+                    </Link>{" "}
+                    any time.
+                  </p>
+                </div>
+              )}
               {m.confirmState === "done" && m.outcome && (
                 <p className={`mt-2 text-xs whitespace-pre-wrap ${m.isError ? "text-danger" : "text-success"}`}>
                   {m.outcome}

@@ -3,6 +3,11 @@ import { auth } from "@/server/auth";
 import { z } from "zod";
 import { generateOutreachDraft, listOutreach, OutreachQualityError, OutreachQcRejectedError } from "@/server/services/outreach";
 
+// generateOutreachDraft runs the strategist, variant generation, and QC
+// sequentially (several AI calls) and is awaited directly here — the
+// platform default (as low as 10s) isn't enough headroom for that.
+export const maxDuration = 60;
+
 export async function GET() {
   const session = await auth();
   if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

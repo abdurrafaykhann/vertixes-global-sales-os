@@ -4,6 +4,10 @@ import { auth } from "@/server/auth";
 import { leadQualifyRequestSchema } from "@/lib/validation/lead-qualification";
 import { qualifyLead } from "@/server/services/lead-qualification";
 
+// The AI call this schedules via after() runs within this invocation's
+// budget — the platform default (as low as 10s) isn't enough headroom.
+export const maxDuration = 60;
+
 export async function POST(req: Request) {
   const session = await auth();
   if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

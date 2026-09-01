@@ -4,6 +4,13 @@ import { startResearchSchema } from "@/lib/validation/research";
 import { startResearch } from "@/server/services/research";
 import { listWorkflowRunsForLead } from "@/server/services/research-retrieval";
 
+// The full research pipeline this schedules via after() (business
+// research, website audit, problem discovery, solution matching,
+// opportunity scoring — several sequential AI calls) runs within this
+// invocation's budget, not a separate one — the platform default (as
+// low as 10s) isn't enough headroom for that.
+export const maxDuration = 60;
+
 export async function GET(req: Request) {
   const session = await auth();
   if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

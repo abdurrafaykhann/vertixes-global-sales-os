@@ -66,7 +66,11 @@ export function CommandCenterPanel() {
       setError(data.error ?? "Could not run this command.");
       return;
     }
-    setOutcome(`Started on ${data.succeeded} of ${data.total} lead(s)${data.failed > 0 ? ` — ${data.failed} failed to start` : ""}.`);
+    setOutcome(
+      data.kind === "job"
+        ? `Started on ${data.total} lead(s) — running in the background on the server, safe to navigate away. Track progress on the Jobs page.`
+        : `Started on ${data.succeeded} of ${data.total} lead(s)${data.failed > 0 ? ` — ${data.failed} failed to start` : ""}.`,
+    );
     setResult(null);
     setMatches([]);
     setInstruction("");

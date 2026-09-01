@@ -1,6 +1,8 @@
-import type { AIProvider } from "./ai-provider";
+import type { AICompletionInput, AICompletionResult, AIProvider } from "./ai-provider";
 import { OllamaProvider } from "./ollama-provider";
 import { GroqProvider } from "./groq-provider";
+import { CerebrasProvider } from "./cerebras-provider";
+import { GeminiProvider } from "./gemini-provider";
 import { OpenAIProvider } from "./openai-provider";
 import { AnthropicProvider } from "./anthropic-provider";
 
@@ -8,42 +10,86 @@ export class NoAIProviderConfiguredError extends Error {
   constructor() {
     super(
       "No AI provider is configured. Free options: install Ollama (https://ollama.com) for local use, " +
-        "run `ollama pull llama3.1`, and it will be used automatically with no API key — or set GROQ_API_KEY " +
-        "for a free cloud provider that also works on serverless deployments. Otherwise set OPENAI_API_KEY or " +
-        "ANTHROPIC_API_KEY. See docs/cost-and-providers.md.",
+        "run `ollama pull llama3.1`, and it will be used automatically with no API key — or set GROQ_API_KEY, " +
+        "CEREBRAS_API_KEY, or GEMINI_API_KEY for a free cloud provider that also works on serverless " +
+        "deployments. Otherwise set OPENAI_API_KEY or ANTHROPIC_API_KEY. See docs/cost-and-providers.md.",
     );
     this.name = "NoAIProviderConfiguredError";
   }
 }
 
 /**
- * Free-first provider selection: an explicit AI_PROVIDER env var always
- * wins; otherwise prefer a reachable local Ollama instance (free,
- * self-hosted), then a configured Groq key (free, cloud — works where
- * Ollama can't be reached, e.g. Vercel), before falling back to a paid
- * API key. Callers never import OpenAIProvider/AnthropicProvider/
- * OllamaProvider/GroqProvider directly — this is the one place that
- * decides which vendor actually runs.
+ * Wraps an ordered list of providers and, on a single complete() call,
+ * tries each in turn — moving to the next only if the current one
+ * throws. This is real per-call failover, not just a static pick: if
+ * Groq's free-tier rate limit (see fetchWithRetry's backoff comment) is
+ * exhausted mid-batch, that ONE call falls through to Cerebras or
+ * Gemini instead of failing the whole bulk job. Every configured
+ * provider is tried before giving up.
+ */
+class FallbackAIProvider implements AIProvider {
+  readonly name: string;
+
+  constructor(private readonly candidates: AIProvider[]) {
+    this.name = `fallback(${candidates.map((c) => c.name).join(" -> ")})`;
+  }
+
+  async complete<T = unknown>(input: AICompletionInput<T>): Promise<AICompletionResult<T>> {
+    let lastError: unknown;
+    for (const provider of this.candidates) {
+      try {
+        return await provider.complete(input);
+      } catch (err) {
+        lastError = err;
+      }
+    }
+    throw lastError instanceof Error ? lastError : new Error("All configured AI providers failed.");
+  }
+}
+
+/**
+ * Free-first provider selection: an explicit AI_PROVIDER env var pins
+ * to exactly one vendor (no fallback — useful for testing a specific
+ * provider). Otherwise, build an ordered list of every reachable/
+ * configured provider — a reachable local Ollama first (free,
+ * self-hosted), then whichever free cloud providers are configured (in
+ * order: Groq, Cerebras, Gemini), then paid keys last — and wrap them
+ * in FallbackAIProvider so ONE call automatically tries the next
+ * provider if the current one fails (rate limit, outage, etc.), instead
+ * of failing outright. Callers never import a vendor class directly —
+ * this is the one place that decides which vendor(s) actually run.
  */
 export async function getAIProvider(): Promise<AIProvider> {
   const explicit = process.env.AI_PROVIDER?.toLowerCase();
 
   if (explicit === "ollama") return new OllamaProvider();
   if (explicit === "groq") return new GroqProvider();
+  if (explicit === "cerebras") return new CerebrasProvider();
+  if (explicit === "gemini") return new GeminiProvider();
   if (explicit === "openai") return new OpenAIProvider();
   if (explicit === "anthropic") return new AnthropicProvider();
 
+  const candidates: AIProvider[] = [];
+
   const ollama = new OllamaProvider();
-  if (await ollama.isReachable()) return ollama;
+  if (await ollama.isReachable()) candidates.push(ollama);
 
   const groq = new GroqProvider();
-  if (groq.isConfigured()) return groq;
+  if (groq.isConfigured()) candidates.push(groq);
+
+  const cerebras = new CerebrasProvider();
+  if (cerebras.isConfigured()) candidates.push(cerebras);
+
+  const gemini = new GeminiProvider();
+  if (gemini.isConfigured()) candidates.push(gemini);
 
   const openai = new OpenAIProvider();
-  if (openai.isConfigured()) return openai;
+  if (openai.isConfigured()) candidates.push(openai);
 
   const anthropic = new AnthropicProvider();
-  if (anthropic.isConfigured()) return anthropic;
+  if (anthropic.isConfigured()) candidates.push(anthropic);
 
-  throw new NoAIProviderConfiguredError();
+  if (candidates.length === 0) throw new NoAIProviderConfiguredError();
+  if (candidates.length === 1) return candidates[0];
+  return new FallbackAIProvider(candidates);
 }

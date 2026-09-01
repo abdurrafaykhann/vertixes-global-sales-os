@@ -36,6 +36,22 @@ export function getIntegrationStatuses(): IntegrationStatusRow[] {
     },
     {
       type: "AI",
+      name: "Cerebras (cloud, free tier)",
+      envVars: ["CEREBRAS_API_KEY"],
+      configured: has(process.env.CEREBRAS_API_KEY),
+      requiredFromPhase: "Optional — additional free cloud fallback, independent rate limits from Groq",
+      cost: "free",
+    },
+    {
+      type: "AI",
+      name: "Gemini (cloud, free tier)",
+      envVars: ["GEMINI_API_KEY", "GEMINI_MODEL (optional, defaults to gemini-2.5-flash)"],
+      configured: has(process.env.GEMINI_API_KEY),
+      requiredFromPhase: "Optional — additional free cloud fallback, independent rate limits from Groq",
+      cost: "free",
+    },
+    {
+      type: "AI",
       name: "OpenAI",
       envVars: ["OPENAI_API_KEY"],
       configured: has(process.env.OPENAI_API_KEY),

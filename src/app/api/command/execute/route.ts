@@ -13,6 +13,6 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
   }
 
-  const result = await executeCommand(parsed.data.action, parsed.data.leadIds);
+  const result = await executeCommand(parsed.data.action, parsed.data.leadIds, session.user.id);
   return NextResponse.json(result);
 }

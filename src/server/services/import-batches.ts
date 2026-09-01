@@ -5,7 +5,7 @@ import { parseCsv, mapRow, validateMappedRow, type MappedRow } from "./csv-impor
 import { buildLeadIngestionIndex, ingestLead } from "./lead-ingestion";
 import { logActivity } from "./activity";
 import { normalizeDomain } from "@/lib/normalize";
-import { runAutoPipelineForLeads } from "./auto-pipeline";
+import { createBackgroundJob } from "./background-jobs";
 import { after } from "next/server";
 
 export type RowOutcome = "new" | "existing" | "invalid";
@@ -227,9 +227,9 @@ async function runImportBatch(batchId: string) {
 
   if (batch.autoPipeline && touchedLeadIds.length > 0) {
     try {
-      await runAutoPipelineForLeads(touchedLeadIds);
+      await createBackgroundJob("AUTO_PIPELINE", touchedLeadIds, batch.createdById ?? undefined);
     } catch (err) {
-      console.error(`Auto-pipeline for import batch ${batchId} crashed:`, err);
+      console.error(`Auto-pipeline job for import batch ${batchId} could not be created:`, err);
     }
   }
 }

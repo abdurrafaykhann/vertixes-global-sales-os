@@ -2,10 +2,8 @@ import { db } from "@/server/db";
 import type { LeadStatus, WebsiteOpportunityTier } from "@prisma/client";
 import { getAIProvider } from "@/server/providers/get-ai-provider";
 import { parsedCommandResultSchema, type CommandFilter } from "@/lib/validation/command";
-import { startResearch } from "./research";
-import { qualifyLead } from "./lead-qualification";
 import { deleteLeads } from "./leads";
-import { runAutoPipelineForLeads } from "./auto-pipeline";
+import { createBackgroundJob } from "./background-jobs";
 import { logActivity } from "./activity";
 
 const MAX_MATCHES = 50;
@@ -27,14 +25,23 @@ export async function parseCommand(instruction: string) {
     "(e.g. it asks to send emails, edit content, or anything else this system doesn't expose here) — always",
     "prefer \"unsupported\" over guessing or forcing a fit:",
     "\"research\" — run business research (website audit, problem discovery, solution matching, opportunity",
-    "scoring) on matching leads that haven't been researched yet.",
-    "\"qualify\" — run AI lead-qualification scoring on matching leads.",
+    "scoring) on matching leads that haven't been researched yet. Choose this when ONLY research is",
+    "mentioned, with no request to also qualify or draft outreach.",
+    "\"qualify\" — run AI lead-qualification scoring on matching leads. Choose this when ONLY qualify/score is",
+    "mentioned, with no request to also research or draft outreach — e.g. \"qualify all leads in industry X\"",
+    "is \"qualify\", NOT \"auto_pipeline\", even though qualify is also the first step of the full pipeline.",
+    "Do not upgrade a single-stage request into the full pipeline just because that stage happens to overlap",
+    "with it.",
     "\"delete\" — permanently delete matching leads. Only choose this when the instruction is unambiguously",
     "asking to delete/remove leads — never as a side effect of another action.",
     "\"auto_pipeline\" — run the FULL chain (qualify, then research, then draft an outreach email) on matching",
-    "leads in one go, stopping at a reviewable draft. Choose this when the instruction describes wanting",
-    "multiple stages done at once (e.g. \"qualify and research these and draft outreach\", \"do everything for",
-    "these leads\"), not just one single stage.",
+    "leads in one go, stopping at a reviewable draft. Choose this ONLY when the instruction explicitly asks",
+    "for more than one of those three stages, or for \"everything\"/\"the full pipeline\" (e.g. \"qualify AND",
+    "research these\", \"qualify, research, and draft outreach for these\", \"do everything for these leads\").",
+    "A request naming just ONE stage — even if that stage is \"qualify\", which is also step one of the",
+    "pipeline — must map to that single action, never to auto_pipeline. When genuinely unsure between a",
+    "single action and auto_pipeline, prefer the single action: it's reversible to re-run the next stage,",
+    "while auto_pipeline commits far more AI-call time than the user may have asked for.",
     "filters describe which existing leads to act on. Every filter field defaults to null, meaning \"don't",
     "filter on this dimension\" — leave a field null unless the instruction gives you a specific, concrete",
     "reason to set it. Set hasWebsite to true or false ONLY when the instruction explicitly talks about having",
@@ -85,9 +92,17 @@ export async function resolveMatchingLeads(filters: CommandFilter) {
   return leads;
 }
 
+/**
+ * Delete is fast, synchronous DB work — it returns a result directly.
+ * Research/Qualify/Auto-pipeline all involve AI calls that can't be
+ * guaranteed to finish inside one request (see background-jobs.ts), so
+ * those are dispatched as a BackgroundJob and return a jobId for the
+ * caller to poll instead of a final result.
+ */
 export async function executeCommand(
   action: "research" | "qualify" | "delete" | "auto_pipeline",
   leadIds: string[],
+  createdById?: string,
 ) {
   if (action === "delete") {
     const count = await deleteLeads(leadIds);
@@ -95,27 +110,10 @@ export async function executeCommand(
       type: "NOTE",
       message: `AI Command Center deleted ${count} of ${leadIds.length} lead(s).`,
     });
-    return { succeeded: count, failed: leadIds.length - count, total: leadIds.length };
+    return { kind: "sync" as const, succeeded: count, failed: leadIds.length - count, total: leadIds.length };
   }
 
-  if (action === "auto_pipeline") {
-    const results = await runAutoPipelineForLeads(leadIds);
-    const succeeded = results.filter((r) => r.outreachDrafted).length;
-    const errors = results.filter((r) => r.error).map((r) => `${r.companyName}: ${r.error}`);
-    return { succeeded, failed: results.length - succeeded, total: leadIds.length, errors };
-  }
-
-  const results = await Promise.allSettled(
-    leadIds.map((leadId) => (action === "research" ? startResearch(leadId) : qualifyLead(leadId))),
-  );
-
-  const succeeded = results.filter((r) => r.status === "fulfilled").length;
-  const failed = results.length - succeeded;
-
-  await logActivity({
-    type: "NOTE",
-    message: `AI Command Center ran "${action}" on ${leadIds.length} lead(s) — ${succeeded} succeeded, ${failed} failed.`,
-  });
-
-  return { succeeded, failed, total: leadIds.length };
+  const jobKind = action === "research" ? "RESEARCH" : action === "qualify" ? "QUALIFY" : "AUTO_PIPELINE";
+  const job = await createBackgroundJob(jobKind, leadIds, createdById);
+  return { kind: "job" as const, jobId: job.id, total: leadIds.length };
 }

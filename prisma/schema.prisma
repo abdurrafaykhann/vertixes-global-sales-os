@@ -1184,3 +1184,50 @@ model Meeting {
   @@index([leadId])
   @@index([scheduledFor])
 }
+
+// ---------------------------------------------------------------------
+// Background Jobs — bulk AI-heavy actions (research/qualify/auto-pipeline
+// on many leads) that cannot complete inside a single serverless request.
+// Processed one lead at a time by a self-chaining tick: each tick fully
+// awaits one lead's work, records progress, then fires the next tick
+// itself before exiting. This means the job keeps advancing purely on
+// the server — no client needs to stay connected, no browser tab or
+// laptop needs to stay open.
+// ---------------------------------------------------------------------
+
+enum BackgroundJobKind {
+  RESEARCH
+  QUALIFY
+  AUTO_PIPELINE
+}
+
+enum BackgroundJobStatus {
+  QUEUED
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+model BackgroundJob {
+  id             String              @id @default(cuid())
+  kind           BackgroundJobKind
+  leadIds        Json
+  status         BackgroundJobStatus @default(QUEUED)
+  totalCount     Int
+  processedCount Int                 @default(0)
+  succeededCount Int                 @default(0)
+  failedCount    Int                 @default(0)
+  currentLeadId  String?
+  avgMsPerLead   Int?
+  results        Json?
+  errorMessage   String?
+  createdById    String?
+  startedAt      DateTime?
+  completedAt    DateTime?
+  lastTickAt     DateTime?
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  @@index([status])
+  @@index([createdAt])
+}

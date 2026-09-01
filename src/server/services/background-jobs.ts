@@ -1,0 +1,238 @@
+import crypto from "node:crypto";
+import { after } from "next/server";
+import { db } from "@/server/db";
+import type { BackgroundJobKind, Prisma } from "@prisma/client";
+import { getAppBaseUrl } from "@/lib/app-url";
+import { runResearchAndAwaitCompletion } from "./research";
+import { qualifyLead } from "./lead-qualification";
+import { runAutoPipelineForOneLead } from "./auto-pipeline";
+import { logActivity } from "./activity";
+
+/**
+ * Why this exists: a bulk action over many leads (e.g. "qualify and
+ * research all 99 leads") cannot run inside one HTTP request on
+ * serverless — Vercel kills a function invocation after its
+ * maxDuration, and even one lead's research chain can take a while, let
+ * alone dozens sequentially. A BackgroundJob is processed one lead per
+ * tick: each tick fully awaits that one lead's work, saves progress to
+ * the DB, then fires the NEXT tick itself (a self-call, not something
+ * the browser drives) before the invocation exits. That means the job
+ * keeps advancing purely on the server, indefinitely, whether or not
+ * any browser tab is open — closing the laptop does not stop it.
+ */
+
+// Tick route's own maxDuration is 60s (see the route file) — a job is
+// only truly "stalled" once it's had time to both finish an in-flight
+// tick AND fail to dispatch the next one, so this needs real margin
+// above 60s or a self-heal could race a merely-slow-but-legitimate tick
+// and double-process the same lead.
+const TICK_STALE_MS = 120_000;
+
+interface JobResultEntry {
+  leadId: string;
+  companyName: string;
+  ok: boolean;
+  error: string | null;
+}
+
+function signJob(jobId: string): string {
+  const secret = process.env.AUTH_SECRET ?? "dev-fallback-secret";
+  return crypto.createHmac("sha256", secret).update(jobId).digest("hex");
+}
+
+export function verifyJobToken(jobId: string, token: string | null): boolean {
+  if (!token) return false;
+  const expected = signJob(jobId);
+  const a = Buffer.from(token);
+  const b = Buffer.from(expected);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+/**
+ * Fires the next tick without making this invocation wait for it to
+ * finish — we only wait long enough (8s, aborted) to be sure the
+ * request was actually dispatched and accepted before this invocation
+ * is allowed to exit; a too-short window here risks the dispatch never
+ * really landing (observed with a cold route in local dev — see
+ * background-jobs.ts's own tests). The triggered tick is a fully
+ * independent invocation on Vercel's infra from that point on; if this
+ * dispatch genuinely fails anyway, getBackgroundJob's stale-job check
+ * re-triggers it the next time anyone polls status.
+ */
+function triggerTick(jobId: string) {
+  after(async () => {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    try {
+      await fetch(`${getAppBaseUrl()}/api/jobs/${jobId}/tick`, {
+        method: "POST",
+        headers: { "x-job-token": signJob(jobId) },
+        signal: controller.signal,
+      });
+    } catch {
+      // Aborting our own wait after dispatch is expected, not an error.
+    } finally {
+      clearTimeout(timeout);
+    }
+  });
+}
+
+export async function createBackgroundJob(
+  kind: BackgroundJobKind,
+  leadIds: string[],
+  createdById?: string,
+) {
+  const job = await db.backgroundJob.create({
+    data: {
+      kind,
+      leadIds: leadIds as unknown as Prisma.InputJsonValue,
+      totalCount: leadIds.length,
+      createdById,
+    },
+  });
+
+  triggerTick(job.id);
+  return job;
+}
+
+function estimateEtaSeconds(job: {
+  status: string;
+  totalCount: number;
+  processedCount: number;
+  avgMsPerLead: number | null;
+}): number | null {
+  if (job.status === "COMPLETED" || job.status === "FAILED") return 0;
+  if (!job.avgMsPerLead) return null;
+  const remaining = job.totalCount - job.processedCount;
+  return Math.round((remaining * job.avgMsPerLead) / 1000);
+}
+
+export async function getBackgroundJob(id: string) {
+  const job = await db.backgroundJob.findUnique({ where: { id } });
+  if (!job) return null;
+
+  // Self-heal: if a job looks RUNNING but hasn't ticked in a while, the
+  // self-chain dispatch from the previous tick likely failed silently
+  // (transient network error, cold-start hiccup). Re-trigger it here so
+  // simply checking status — from anywhere, any time — nudges a stalled
+  // job back to life instead of requiring the original browser session.
+  const stale =
+    job.status === "RUNNING" &&
+    (!job.lastTickAt || Date.now() - job.lastTickAt.getTime() > TICK_STALE_MS);
+  if (stale) triggerTick(job.id);
+
+  return { ...job, etaSeconds: estimateEtaSeconds(job) };
+}
+
+export async function listBackgroundJobs(limit = 20) {
+  const jobs = await db.backgroundJob.findMany({
+    orderBy: { createdAt: "desc" },
+    take: limit,
+  });
+  return jobs.map((job) => ({ ...job, etaSeconds: estimateEtaSeconds(job) }));
+}
+
+async function processOneLead(kind: BackgroundJobKind, leadId: string): Promise<JobResultEntry> {
+  const lead = await db.lead.findUnique({ where: { id: leadId }, include: { company: true } });
+  if (!lead) return { leadId, companyName: "(unknown)", ok: false, error: "Lead not found." };
+
+  try {
+    if (kind === "QUALIFY") {
+      await qualifyLead(leadId);
+      return { leadId, companyName: lead.company.name, ok: true, error: null };
+    }
+    if (kind === "RESEARCH") {
+      const research = await runResearchAndAwaitCompletion(leadId);
+      if (research.status !== "COMPLETED") {
+        return { leadId, companyName: lead.company.name, ok: false, error: `Research ended with status ${research.status}.` };
+      }
+      return { leadId, companyName: lead.company.name, ok: true, error: null };
+    }
+    // AUTO_PIPELINE
+    const result = await runAutoPipelineForOneLead(leadId);
+    return { leadId, companyName: lead.company.name, ok: result.outreachDrafted, error: result.error };
+  } catch (err) {
+    return { leadId, companyName: lead.company.name, ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+/**
+ * Processes exactly ONE lead, fully, then either fires the next tick or
+ * marks the job COMPLETED. Idempotent against duplicate/racing ticks
+ * (e.g. the self-heal in getBackgroundJob firing alongside a tick that
+ * was just slow, not actually dead): a job already COMPLETED/FAILED, or
+ * with no leads left to claim, is a no-op.
+ */
+export async function runBackgroundJobTick(jobId: string): Promise<void> {
+  const job = await db.backgroundJob.findUnique({ where: { id: jobId } });
+  if (!job || job.status === "COMPLETED" || job.status === "FAILED") return;
+
+  const leadIds = job.leadIds as string[];
+  const existingResults = (job.results as JobResultEntry[] | null) ?? [];
+  const doneLeadIds = new Set(existingResults.map((r) => r.leadId));
+  const nextLeadId = leadIds.find((id) => !doneLeadIds.has(id));
+
+  if (!nextLeadId) {
+    // Nothing left — another tick (or this one, racing) already
+    // finished every lead. The guard above already ruled out
+    // COMPLETED/FAILED, so this job genuinely still needs finalizing.
+    await db.backgroundJob.update({
+      where: { id: jobId },
+      data: { status: "COMPLETED", completedAt: new Date() },
+    });
+    await logActivity({
+      type: job.kind === "AUTO_PIPELINE" ? "AUTO_PIPELINE_STARTED" : "NOTE",
+      message: `Background job (${job.kind.toLowerCase()}) finished — ${job.succeededCount} of ${job.totalCount} lead(s) succeeded.`,
+    });
+    return;
+  }
+
+  await db.backgroundJob.update({
+    where: { id: jobId },
+    data: {
+      status: "RUNNING",
+      startedAt: job.startedAt ?? new Date(),
+      currentLeadId: nextLeadId,
+      lastTickAt: new Date(),
+    },
+  });
+
+  const startedAt = Date.now();
+  const entry = await processOneLead(job.kind, nextLeadId);
+  const elapsedMs = Date.now() - startedAt;
+
+  const results = [...existingResults, entry];
+  const processedCount = results.length;
+  const succeededCount = results.filter((r) => r.ok).length;
+  const failedCount = processedCount - succeededCount;
+  const avgMsPerLead = job.avgMsPerLead
+    ? Math.round((job.avgMsPerLead * (processedCount - 1) + elapsedMs) / processedCount)
+    : elapsedMs;
+
+  const remaining = leadIds.length - processedCount;
+  const nowDone = remaining <= 0;
+
+  await db.backgroundJob.update({
+    where: { id: jobId },
+    data: {
+      status: nowDone ? "COMPLETED" : "RUNNING",
+      processedCount,
+      succeededCount,
+      failedCount,
+      avgMsPerLead,
+      results: results as unknown as Prisma.InputJsonValue,
+      currentLeadId: nowDone ? null : job.currentLeadId,
+      completedAt: nowDone ? new Date() : null,
+      lastTickAt: new Date(),
+    },
+  });
+
+  if (nowDone) {
+    await logActivity({
+      type: job.kind === "AUTO_PIPELINE" ? "AUTO_PIPELINE_STARTED" : "NOTE",
+      message: `Background job (${job.kind.toLowerCase()}) finished — ${succeededCount} of ${leadIds.length} lead(s) succeeded.`,
+    });
+  } else {
+    triggerTick(jobId);
+  }
+}

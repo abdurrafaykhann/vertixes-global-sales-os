@@ -35,15 +35,20 @@ class FallbackAIProvider implements AIProvider {
   }
 
   async complete<T = unknown>(input: AICompletionInput<T>): Promise<AICompletionResult<T>> {
-    let lastError: unknown;
+    // Every provider's failure is kept, not just the last one — a
+    // fallback chain that only surfaces its final error hides WHY the
+    // earlier providers didn't rescue the call (a real config bug looks
+    // identical to "all rate-limited" otherwise). Confirmed live: this
+    // was the only way to tell Cerebras was actually being reached.
+    const failures: string[] = [];
     for (const provider of this.candidates) {
       try {
         return await provider.complete(input);
       } catch (err) {
-        lastError = err;
+        failures.push(`${provider.name}: ${err instanceof Error ? err.message : String(err)}`);
       }
     }
-    throw lastError instanceof Error ? lastError : new Error("All configured AI providers failed.");
+    throw new Error(`All configured AI providers failed —\n${failures.join("\n")}`);
   }
 }
 

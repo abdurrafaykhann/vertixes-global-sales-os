@@ -32,8 +32,8 @@ export function WebsiteConceptsTable() {
   }
 
   return (
-    <div className="rounded-lg border border-border overflow-hidden">
-      <table className="w-full text-sm">
+    <div className="rounded-lg border border-border overflow-hidden overflow-x-auto">
+      <table className="w-full text-sm min-w-[900px]">
         <thead className="bg-surface text-muted text-xs uppercase tracking-wider">
           <tr>
             <th className="text-left font-medium px-4 py-3">Company</th>

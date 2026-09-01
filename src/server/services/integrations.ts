@@ -45,7 +45,7 @@ export function getIntegrationStatuses(): IntegrationStatusRow[] {
     {
       type: "AI",
       name: "Gemini (cloud, free tier)",
-      envVars: ["GEMINI_API_KEY", "GEMINI_MODEL (optional, defaults to gemini-2.5-flash)"],
+      envVars: ["GEMINI_API_KEY", "GEMINI_MODEL (optional, defaults to gemini-3.6-flash)"],
       configured: has(process.env.GEMINI_API_KEY),
       requiredFromPhase: "Optional — additional free cloud fallback, independent rate limits from Groq",
       cost: "free",

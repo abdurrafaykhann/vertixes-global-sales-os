@@ -5,7 +5,11 @@ import type {
 } from "./ai-provider";
 import { AIProviderNotConfiguredError, withSchemaInstruction, extractJson, fetchWithRetry } from "./ai-provider";
 
-const DEFAULT_MODEL = "gemini-2.5-flash";
+// Confirmed live: gemini-2.5-flash returns 404 for new API keys as of
+// this writing — Google's error explicitly names gemini-3.6-flash as
+// the replacement. GEMINI_MODEL env var overrides this if Google
+// changes availability again before this constant gets updated.
+const DEFAULT_MODEL = "gemini-3.6-flash";
 
 /**
  * Google Gemini's free tier (https://aistudio.google.com/apikey) — no

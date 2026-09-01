@@ -5,7 +5,11 @@ import type {
 } from "./ai-provider";
 import { AIProviderNotConfiguredError, withSchemaInstruction, extractJson, fetchWithRetry } from "./ai-provider";
 
-const DEFAULT_MODEL = "llama-3.3-70b";
+// Confirmed live: llama-3.3-70b returns 404 model_not_found — Cerebras
+// deprecated it Feb 2026. Current public-endpoint models are just
+// gpt-oss-120b and gemma-4-31b as of this writing; CEREBRAS_MODEL env
+// var overrides this if that changes again before this constant does.
+const DEFAULT_MODEL = "gpt-oss-120b";
 
 /**
  * Cerebras's free tier (https://cloud.cerebras.ai) — an OpenAI-compatible
@@ -30,6 +34,7 @@ export class CerebrasProvider implements AIProvider {
   ): Promise<AICompletionResult<T>> {
     if (!this.apiKey) throw new AIProviderNotConfiguredError(this.name);
 
+    const model = process.env.CEREBRAS_MODEL || DEFAULT_MODEL;
     const res = await fetchWithRetry("https://api.cerebras.ai/v1/chat/completions", {
       method: "POST",
       headers: {
@@ -37,7 +42,7 @@ export class CerebrasProvider implements AIProvider {
         Authorization: `Bearer ${this.apiKey}`,
       },
       body: JSON.stringify({
-        model: DEFAULT_MODEL,
+        model,
         messages: [
           { role: "system", content: withSchemaInstruction(input.systemPrompt, input.responseSchema) },
           ...input.messages,
@@ -64,7 +69,7 @@ export class CerebrasProvider implements AIProvider {
     return {
       content,
       parsed,
-      model: data.model ?? DEFAULT_MODEL,
+      model: data.model ?? model,
       usage: {
         promptTokens: data.usage?.prompt_tokens ?? 0,
         completionTokens: data.usage?.completion_tokens ?? 0,

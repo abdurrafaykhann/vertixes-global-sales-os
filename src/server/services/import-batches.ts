@@ -5,6 +5,7 @@ import { parseCsv, mapRow, validateMappedRow, type MappedRow } from "./csv-impor
 import { buildLeadIngestionIndex, ingestLead } from "./lead-ingestion";
 import { logActivity } from "./activity";
 import { normalizeDomain } from "@/lib/normalize";
+import { runAutoPipelineForLeads } from "./auto-pipeline";
 import { after } from "next/server";
 
 export type RowOutcome = "new" | "existing" | "invalid";
@@ -101,6 +102,7 @@ export interface CreateImportBatchInput {
   duplicateStrategy: "skip" | "update";
   campaignId?: string;
   createdById?: string;
+  autoPipeline?: boolean;
 }
 
 export async function createImportBatch(input: CreateImportBatchInput) {
@@ -116,6 +118,7 @@ export async function createImportBatch(input: CreateImportBatchInput) {
       rawCsv: input.csvText,
       totalRows: rows.length,
       createdById: input.createdById,
+      autoPipeline: input.autoPipeline ?? false,
       status: "QUEUED",
     },
   });
@@ -150,6 +153,7 @@ async function runImportBatch(batchId: string) {
   let duplicates = 0;
   let invalid = 0;
   const errorReport: { row: number; errors: string[] }[] = [];
+  const touchedLeadIds: string[] = [];
 
   for (let i = 0; i < rows.length; i++) {
     const mapped = mapRow(rows[i], mapping);
@@ -177,6 +181,7 @@ async function runImportBatch(batchId: string) {
         if (result.outcome === "created") imported++;
         else if (result.outcome === "duplicate_updated") updated++;
         else duplicates++;
+        if (result.leadId) touchedLeadIds.push(result.leadId);
       } catch (err) {
         invalid++;
         errorReport.push({
@@ -219,6 +224,14 @@ async function runImportBatch(batchId: string) {
     type: "LEAD_IMPORTED",
     message: `CSV import "${batch.name}" completed — ${imported} imported, ${updated} updated, ${duplicates} duplicates skipped, ${invalid} invalid (of ${rows.length} rows).`,
   });
+
+  if (batch.autoPipeline && touchedLeadIds.length > 0) {
+    try {
+      await runAutoPipelineForLeads(touchedLeadIds);
+    } catch (err) {
+      console.error(`Auto-pipeline for import batch ${batchId} crashed:`, err);
+    }
+  }
 }
 
 export async function listImportBatches() {

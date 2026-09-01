@@ -12,6 +12,7 @@ export interface LeadListFilters {
   contactSeniority?: ContactSeniority;
   hasLinkedIn?: boolean;
   websiteOpportunityTier?: WebsiteOpportunityTier;
+  industry?: string;
   sortBy?: "createdAt" | "leadScore" | "aiOpportunityScore" | "websiteScore";
   sortDir?: "asc" | "desc";
 }
@@ -30,6 +31,7 @@ export async function listLeads(filters: LeadListFilters) {
         filters.minLeadScore !== undefined ? { gte: filters.minLeadScore } : undefined,
       websiteOpportunityTier: filters.websiteOpportunityTier,
       company: {
+        ...(filters.industry ? { industry: { equals: filters.industry, mode: "insensitive" } } : {}),
         ...(filters.search
           ? {
               OR: [
@@ -90,6 +92,40 @@ export async function updateLeadStatus(id: string, status: LeadStatus) {
   });
 
   return lead;
+}
+
+/** Real industries actually on file, for the Leads page's grouping filter — never a fixed/guessed list. */
+export async function listLeadIndustries(): Promise<{ industry: string; count: number }[]> {
+  const leads = await db.lead.findMany({ select: { company: { select: { industry: true } } } });
+  const counts = new Map<string, number>();
+  for (const l of leads) {
+    const key = l.company.industry?.trim();
+    if (!key) continue;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return Array.from(counts.entries())
+    .map(([industry, count]) => ({ industry, count }))
+    .sort((a, b) => b.count - a.count);
+}
+
+export async function deleteLeads(leadIds: string[]): Promise<number> {
+  const leads = await db.lead.findMany({ where: { id: { in: leadIds } }, include: { company: true } });
+
+  // Logged against the company only (leadId omitted) — the Lead row
+  // itself is about to not exist, and Activity.leadId is a real FK, so
+  // referencing a soon-to-be-deleted id here would fail the write.
+  await Promise.all(
+    leads.map((lead) =>
+      logActivity({
+        companyId: lead.companyId,
+        type: "LEAD_DELETED",
+        message: `Lead for ${lead.company.name} deleted.`,
+      }),
+    ),
+  );
+
+  const result = await db.lead.deleteMany({ where: { id: { in: leadIds } } });
+  return result.count;
 }
 
 export async function bulkUpdateLeadStatus(leadIds: string[], status: LeadStatus) {

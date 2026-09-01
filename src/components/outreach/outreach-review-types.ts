@@ -4,6 +4,7 @@ export interface OutreachStrategyData {
   evidenceSourceUrl: string | null;
   opportunitySummary: string;
   vertixesSolution: string;
+  additionalCapabilities: string[];
   decisionMakerRelevance: "HIGH" | "MEDIUM" | "LOW";
   outreachAngle: string;
   cta: string;

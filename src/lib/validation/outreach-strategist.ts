@@ -12,6 +12,7 @@ export const strategistResultSchema = z.object({
   evidenceSourceUrl: z.string().nullable(),
   opportunitySummary: z.string().min(1),
   vertixesSolution: z.string().min(1),
+  additionalCapabilities: z.array(z.string().min(1)).max(3),
   decisionMakerRelevance: relevanceLevelSchema,
   outreachAngle: z.string().min(1),
   cta: z.string().min(1),

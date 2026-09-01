@@ -37,6 +37,7 @@ export async function GET(req: Request) {
     (WEBSITE_OPPORTUNITY_TIERS as readonly string[]).includes(websiteOpportunityTierParam)
       ? (websiteOpportunityTierParam as WebsiteOpportunityTier)
       : undefined;
+  const industry = url.searchParams.get("industry") ?? undefined;
 
   const status =
     statusParam && (LEAD_STATUSES as readonly string[]).includes(statusParam)
@@ -51,6 +52,7 @@ export async function GET(req: Request) {
     contactSeniority,
     hasLinkedIn,
     websiteOpportunityTier,
+    industry,
     sortBy,
     sortDir,
   });

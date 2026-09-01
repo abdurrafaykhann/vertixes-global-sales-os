@@ -14,4 +14,5 @@ export const createImportSchema = z.object({
   columnMapping: columnMappingSchema,
   duplicateStrategy: z.enum(["skip", "update"]).default("skip"),
   campaignId: z.string().optional(),
+  autoPipeline: z.boolean().optional(),
 });

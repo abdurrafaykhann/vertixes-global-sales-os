@@ -28,6 +28,7 @@ export function ImportWizard() {
   const [duplicateStrategy, setDuplicateStrategy] = useState<"skip" | "update">("skip");
   const [campaigns, setCampaigns] = useState<CampaignOption[]>([]);
   const [campaignId, setCampaignId] = useState("");
+  const [autoPipeline, setAutoPipeline] = useState(false);
   const [starting, setStarting] = useState(false);
 
   const [batch, setBatch] = useState<ImportBatchRow | null>(null);
@@ -116,6 +117,7 @@ export function ImportWizard() {
         columnMapping: mapping,
         duplicateStrategy,
         campaignId: campaignId || undefined,
+        autoPipeline,
       }),
     });
     const data = await res.json();
@@ -291,6 +293,23 @@ export function ImportWizard() {
                 <option value="update">Update existing — fill in blank fields only</option>
               </select>
             </label>
+            <label className="flex items-start gap-2 text-sm mt-1">
+              <input
+                type="checkbox"
+                checked={autoPipeline}
+                onChange={(e) => setAutoPipeline(e.target.checked)}
+                className="mt-0.5"
+              />
+              <span>
+                <span className="font-medium">Run full pipeline automatically</span>
+                <span className="block text-xs text-muted mt-0.5">
+                  Qualify → Research → Problem Discovery → Draft Outreach for every lead in this
+                  file, one after another, without touching each one by hand. Drafts still stop at
+                  Pending Approval — nothing is ever sent automatically. This can take a while for
+                  large files since each lead runs several AI calls in sequence.
+                </span>
+              </span>
+            </label>
           </div>
 
           <div className="flex justify-between">
@@ -324,6 +343,12 @@ export function ImportWizard() {
             <p className="text-sm text-muted mt-2">
               Campaign: {campaigns.find((c) => c.id === campaignId)?.name ?? "None"}
             </p>
+            {autoPipeline && (
+              <p className="text-sm text-accent mt-2">
+                Auto-pipeline is on — every imported lead will be qualified, researched, and drafted
+                for outreach automatically after import finishes.
+              </p>
+            )}
           </div>
 
           <div className="flex justify-between">
@@ -378,6 +403,7 @@ export function ImportWizard() {
                 setAnalysis(null);
                 setBatch(null);
                 setMapping({});
+                setAutoPipeline(false);
               }}
               className="rounded-md border border-border px-4 py-2 text-sm"
             >

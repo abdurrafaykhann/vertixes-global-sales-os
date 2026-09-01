@@ -5,6 +5,8 @@ import { OpportunityScoringControls } from "./opportunity-scoring-controls";
 import { GooglePlacesControls } from "./google-places-controls";
 import { OutreachControls } from "./outreach-controls";
 import { ConversationControls } from "./conversation-controls";
+import { EmailAccountsControls } from "./email-accounts-controls";
+import { OutreachTrainingControls } from "./outreach-training-controls";
 
 export default function SettingsPage() {
   const integrations = getIntegrationStatuses();
@@ -73,7 +75,9 @@ export default function SettingsPage() {
 
       <OpportunityScoringControls />
       <GooglePlacesControls />
+      <EmailAccountsControls />
       <OutreachControls />
+      <OutreachTrainingControls />
       <ConversationControls />
       <DemoDataControls />
     </PageShell>

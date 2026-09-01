@@ -2,6 +2,7 @@ import { db } from "@/server/db";
 import { getAIProvider } from "@/server/providers/get-ai-provider";
 import { getLatestResearchBundle } from "./research-retrieval";
 import { getLatestReadyConcept, previewUrlFor } from "./website-concept";
+import { getCalBookingUrl } from "./cal-integration";
 import { strategistResultSchema, type StrategistResult } from "@/lib/validation/outreach-strategist";
 import { VERTIXES_POSITIONING } from "@/lib/vertixes-services";
 
@@ -11,6 +12,10 @@ export interface StrategistContext {
   websiteConceptPreviewUrl: string | null;
   websiteConceptPitch: string | null;
   previousInteractions: string;
+  // The user's real Cal.com link, when configured — never fabricated,
+  // never a placeholder. Offered as a secondary, optional way to
+  // connect; the primary CTA stays low-friction, not "book a call".
+  calBookingUrl: string | null;
 }
 
 /**
@@ -63,6 +68,7 @@ export async function buildStrategistContext(
     websiteConceptPreviewUrl: concept ? previewUrlFor(concept.previewToken) : null,
     websiteConceptPitch: concept?.redesignPitch ?? null,
     previousInteractions,
+    calBookingUrl: getCalBookingUrl(),
   };
 }
 
@@ -93,16 +99,22 @@ export async function runOutreachStrategist(
     "a fact, or a piece of evidence that isn't actually present in the input. Think in this order:",
     "(1) what legitimate business opportunity does the evidence actually support — never start from",
     "\"what can we sell them\"; (2) can Vertixes genuinely help, using the positioning reference given;",
-    "(3) if yes, what is the single simplest relevant capability — never mention more than one; (4) what",
-    "is the most natural reason this specific person would reply. signal is the one concrete, specific",
-    "observation this outreach is built around (not a generic industry fact). evidenceStatement must be",
-    "copied or closely paraphrased from the numbered evidence/problems given, with evidenceSourceUrl set",
-    "from that item's real source if it has one, else null — never fabricate a URL. decisionMakerRelevance",
-    "should weigh the contact's real seniority given below, not be guessed independently. confidence is",
-    "an honest 0-100: high only when the signal is a CONFIRMED_OBSERVATION with a real source, low when",
-    "it rests on a WEAK_INFERENCE or thin evidence.",
+    "(3) if yes, what is the single clearest primary capability (vertixesSolution) — the one the whole",
+    "outreach is built around; (4) beyond that, are there 1-3 OTHER concrete, plain-English ways Vertixes",
+    "could realistically help this same business (additionalCapabilities) — each grounded in the same",
+    "evidence/business context, described the way you'd explain it to a non-technical business owner,",
+    "never jargon, never a generic capability pulled from the positioning list without a real reason it",
+    "applies here; leave additionalCapabilities empty rather than padding it with a weak or generic entry;",
+    "(5) what is the most natural reason this specific person would reply. signal is the one concrete,",
+    "specific observation this outreach is built around (not a generic industry fact). evidenceStatement",
+    "must be copied or closely paraphrased from the numbered evidence/problems given, with",
+    "evidenceSourceUrl set from that item's real source if it has one, else null — never fabricate a URL.",
+    "decisionMakerRelevance should weigh the contact's real seniority given below, not be guessed",
+    "independently. confidence is an honest 0-100: high only when the signal is a CONFIRMED_OBSERVATION",
+    "with a real source, low when it rests on a WEAK_INFERENCE or thin evidence.",
     "",
-    "Vertixes Global's positioning (reference only — pick the ONE relevant capability, never list several):",
+    "Vertixes Global's positioning (reference only — every capability you name, primary or additional,",
+    "must have a real reason it applies to this specific business, never a generic list dump):",
     VERTIXES_POSITIONING,
     "",
     "Respond with JSON matching the given schema only.",

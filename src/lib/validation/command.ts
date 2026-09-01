@@ -5,11 +5,11 @@ export const parseCommandRequestSchema = z.object({
 });
 
 // The AI Command Center can only ever trigger actions the app already
-// exposes elsewhere (Research, Qualify) — it never invents a new
-// capability. "unsupported" is a first-class, expected outcome, not a
-// failure: the model must say so rather than silently doing nothing or
-// claiming to do something it can't.
-export const COMMAND_ACTIONS = ["research", "qualify", "unsupported"] as const;
+// exposes elsewhere (Research, Qualify, Delete, full auto-pipeline) — it
+// never invents a new capability. "unsupported" is a first-class,
+// expected outcome, not a failure: the model must say so rather than
+// silently doing nothing or claiming to do something it can't.
+export const COMMAND_ACTIONS = ["research", "qualify", "delete", "auto_pipeline", "unsupported"] as const;
 
 export const commandFilterSchema = z.object({
   status: z
@@ -46,6 +46,6 @@ export type ParsedCommandResult = z.infer<typeof parsedCommandResultSchema>;
 export type CommandFilter = z.infer<typeof commandFilterSchema>;
 
 export const executeCommandRequestSchema = z.object({
-  action: z.enum(["research", "qualify"]),
+  action: z.enum(["research", "qualify", "delete", "auto_pipeline"]),
   leadIds: z.array(z.string().min(1)).min(1).max(50),
 });

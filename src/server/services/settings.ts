@@ -171,6 +171,47 @@ export async function setFollowUpDayOffsets(offsets: number[], userId?: string) 
   await setSetting(FOLLOWUP_SEQUENCE_KEY, offsets, userId);
 }
 
+// ---------------------------------------------------------------------
+// Outreach "training" — editable tone/format without touching code
+// ---------------------------------------------------------------------
+//
+// A dashboard-editable layer on top of the hard-coded strategist/QC
+// rules in outreach-variants.ts — the same "train the agent from
+// Settings, not code" pattern as the scoring weights above.
+// customInstructions/toneNotes are appended to the AI prompt as
+// additional guidance (never replacing the never-fabricate/evidence
+// rules, which stay hard-coded and non-negotiable); extraBannedPhrases
+// are checked the same way the built-in banned phrases are.
+
+const OUTREACH_TRAINING_KEY = "outreach.training";
+
+export interface OutreachTrainingConfig {
+  toneNotes: string;
+  signOff: string;
+  wordCountMin: number;
+  wordCountMax: number;
+  extraBannedPhrases: string[];
+  customInstructions: string;
+}
+
+export const DEFAULT_OUTREACH_TRAINING: OutreachTrainingConfig = {
+  toneNotes: "Direct, plain-spoken, like a founder emailing a peer — not a marketer.",
+  signOff: "Best regards,\nRafay\nFounder, Vertixes Global",
+  wordCountMin: 80,
+  wordCountMax: 140,
+  extraBannedPhrases: [],
+  customInstructions: "",
+};
+
+export async function getOutreachTraining(): Promise<OutreachTrainingConfig> {
+  return getSetting<OutreachTrainingConfig>(OUTREACH_TRAINING_KEY, DEFAULT_OUTREACH_TRAINING);
+}
+
+export async function setOutreachTraining(config: OutreachTrainingConfig, userId?: string) {
+  await setSetting(OUTREACH_TRAINING_KEY, config, userId);
+  return config;
+}
+
 export async function getDailySendUsage(): Promise<{ used: number; limit: number; remaining: number }> {
   const [usage, limit] = await Promise.all([
     getSetting<SendUsage>(SEND_USAGE_KEY, { day: currentDayKey(), count: 0 }),

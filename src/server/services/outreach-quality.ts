@@ -38,8 +38,18 @@ export interface QualityCheckResult {
   hasPlaceholder: boolean;
 }
 
-export function checkOutreachQuality(text: string, citedFactCount: number): QualityCheckResult {
-  const bannedPhraseHits = BANNED_PHRASES.filter((p) => p.pattern.test(text)).map((p) => p.label);
+export function checkOutreachQuality(
+  text: string,
+  citedFactCount: number,
+  extraBannedPhrases: string[] = [],
+): QualityCheckResult {
+  const bannedPhraseHits = [
+    ...BANNED_PHRASES.filter((p) => p.pattern.test(text)).map((p) => p.label),
+    // User-trained additions from Settings — plain substring match
+    // (case-insensitive), not a regex, since these are typed in free
+    // text by a non-developer.
+    ...extraBannedPhrases.filter((phrase) => phrase.trim() && text.toLowerCase().includes(phrase.toLowerCase())),
+  ];
   const hasCitedFact = citedFactCount > 0;
   const hasPlaceholder = PLACEHOLDER_PATTERN.test(text);
   return {

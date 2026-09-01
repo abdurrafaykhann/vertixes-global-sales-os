@@ -1,8 +1,9 @@
 import { db } from "@/server/db";
 import type { Prisma } from "@prisma/client";
 import { getAIProvider } from "@/server/providers/get-ai-provider";
-import { getEmailProvider } from "@/server/providers/get-email-provider";
+import { pickEmailProviderForSend } from "@/server/providers/get-email-provider";
 import { EmailProviderNotConfiguredError } from "@/server/providers/email-provider";
+import { hasAnyEmailAccounts, recordAccountSend, pickSendingAccount } from "./email-accounts";
 import { getLatestResearchBundle } from "./research-retrieval";
 import { checkOutreachQuality, type QualityCheckResult } from "./outreach-quality";
 import { logActivity } from "./activity";
@@ -10,11 +11,12 @@ import {
   getDailySendUsage,
   recordDailySendUsage,
   getFollowUpDayOffsets,
+  getOutreachTraining,
 } from "./settings";
 import { followUpDraftResultSchema } from "@/lib/validation/outreach";
 import { hasUnsubscribed } from "./conversations";
 import { buildStrategistContext, runOutreachStrategist } from "./outreach-strategist";
-import { generateOutreachVariants, buildOutreachFactsList } from "./outreach-variants";
+import { generateOutreachVariants, buildOutreachFactsList, finalizeOutreachBody } from "./outreach-variants";
 import { checkOutreachQualityAI } from "./outreach-qc";
 import type { QcResult } from "@/lib/validation/outreach-strategist";
 
@@ -97,16 +99,28 @@ export async function generateOutreachDraft(opportunityId: string) {
   const strategy = await runOutreachStrategist(opportunity.company, ctx);
 
   // --- 3 scored candidate EMAILs, best one selected ---
+  const training = await getOutreachTraining();
   const { facts, text: factsText } = buildOutreachFactsList(ctx.bundle);
-  const generation = await generateOutreachVariants(opportunity.company, strategy, ctx, factsText);
+  const generation = await generateOutreachVariants(opportunity.company, strategy, ctx, factsText, training);
   const selected = generation.variants[generation.selectedIndex] ?? generation.variants[0];
   const citedFacts = selected.citedFactIndexes.filter((i) => i >= 0 && i < facts.length).map((i) => facts[i]);
 
+  // Deterministic backstop for the sign-off and meeting link — never
+  // relies solely on the model having followed those two instructions.
+  const finalBody = finalizeOutreachBody(selected.body, ctx.calBookingUrl, training.signOff);
+
   // --- QUALITY CONTROL: deterministic gate first (cheap), then AI-reviewed ---
-  const quality = checkOutreachQuality(`${selected.subject}\n${selected.body}`, citedFacts.length);
+  const quality = checkOutreachQuality(`${selected.subject}\n${finalBody}`, citedFacts.length, training.extraBannedPhrases);
   if (!quality.passed) throw new OutreachQualityError(quality);
 
-  const qc = await checkOutreachQualityAI(opportunity.companyId, strategy, selected.subject, selected.body, citedFacts);
+  const qc = await checkOutreachQualityAI(
+    opportunity.companyId,
+    strategy,
+    selected.subject,
+    finalBody,
+    citedFacts,
+    ctx.contact?.name ? ctx.contact.name.split(" ")[0] : null,
+  );
   if (!qc.passed) throw new OutreachQcRejectedError(qc);
 
   const contact = pickContact(opportunity.company.contacts);
@@ -119,7 +133,7 @@ export async function generateOutreachDraft(opportunityId: string) {
       contactId: contact?.id,
       status: "PENDING_APPROVAL" as const,
       subject: selected.subject,
-      body: selected.body,
+      body: finalBody,
       citedFacts,
       angle: selected.angle,
       framework: selected.framework,
@@ -180,7 +194,8 @@ export async function updateOutreachDraft(id: string, input: { subject?: string;
   const subject = input.subject ?? outreach.subject;
   const body = input.body ?? outreach.body;
 
-  const quality = checkOutreachQuality(`${subject}\n${body}`, outreach.citedFacts.length);
+  const training = await getOutreachTraining();
+  const quality = checkOutreachQuality(`${subject}\n${body}`, outreach.citedFacts.length, training.extraBannedPhrases);
   if (!quality.passed) throw new OutreachQualityError(quality);
 
   return db.outreach.update({
@@ -238,7 +253,12 @@ export async function approveAndSendOutreach(id: string, userId: string) {
     throw new Error(`Cannot approve outreach in status ${outreach.status} — regenerate or edit it first.`);
   }
 
-  const quality = checkOutreachQuality(`${outreach.subject}\n${outreach.body}`, outreach.citedFacts.length);
+  const approvalTraining = await getOutreachTraining();
+  const quality = checkOutreachQuality(
+    `${outreach.subject}\n${outreach.body}`,
+    outreach.citedFacts.length,
+    approvalTraining.extraBannedPhrases,
+  );
   if (!quality.passed) throw new OutreachQualityError(quality);
 
   await db.outreach.update({
@@ -260,12 +280,15 @@ export async function approveAndSendOutreach(id: string, userId: string) {
     throw new Error("This company has an unsubscribe on file — sending is blocked and enforced at the send layer.");
   }
 
-  const { remaining } = await getDailySendUsage();
-  if (remaining <= 0) {
-    throw new Error("Approved, but today's daily send limit has been reached — it will send once the limit resets.");
+  const usingAccounts = await hasAnyEmailAccounts();
+  if (!usingAccounts) {
+    const { remaining } = await getDailySendUsage();
+    if (remaining <= 0) {
+      throw new Error("Approved, but today's daily send limit has been reached — it will send once the limit resets.");
+    }
   }
 
-  const emailProvider = getEmailProvider();
+  const { provider: emailProvider, accountId } = await pickEmailProviderForSend();
   if (!emailProvider.isConfigured()) {
     throw new EmailProviderNotConfiguredError();
   }
@@ -289,9 +312,10 @@ export async function approveAndSendOutreach(id: string, userId: string) {
   const sentAt = new Date();
   const updated = await db.outreach.update({
     where: { id },
-    data: { status: "SENT", sentAt },
+    data: { status: "SENT", sentAt, emailAccountId: accountId },
   });
-  await recordDailySendUsage(1);
+  if (accountId) await recordAccountSend(accountId);
+  else await recordDailySendUsage(1);
   await logActivity({
     companyId: outreach.companyId,
     leadId: outreach.leadId,
@@ -443,8 +467,13 @@ export async function runDueFollowUps() {
       continue;
     }
 
-    const { remaining } = await getDailySendUsage();
-    if (remaining <= 0) continue; // leave SCHEDULED, retry on the next run
+    const usingAccounts = await hasAnyEmailAccounts();
+    if (!usingAccounts) {
+      const { remaining } = await getDailySendUsage();
+      if (remaining <= 0) continue; // leave SCHEDULED, retry on the next run
+    } else if (!(await pickSendingAccount())) {
+      continue; // every inbox is at its daily limit — leave SCHEDULED, retry on the next run
+    }
 
     if (!fu.outreach.contact?.email) {
       await db.followUp.update({
@@ -457,10 +486,15 @@ export async function runDueFollowUps() {
 
     try {
       const draft = await generateFollowUpDraft(fu.outreach, fu.sequenceStep, fu.dayOffset);
-      const quality = checkOutreachQuality(`${draft.subject}\n${draft.body}`, draft.citedCount);
+      const followUpTraining = await getOutreachTraining();
+      const quality = checkOutreachQuality(
+        `${draft.subject}\n${draft.body}`,
+        draft.citedCount,
+        followUpTraining.extraBannedPhrases,
+      );
       if (!quality.passed) throw new OutreachQualityError(quality);
 
-      const emailProvider = getEmailProvider();
+      const { provider: emailProvider, accountId } = await pickEmailProviderForSend();
       if (!emailProvider.isConfigured()) throw new EmailProviderNotConfiguredError();
 
       await emailProvider.send({ to: fu.outreach.contact.email, subject: draft.subject, body: draft.body });
@@ -469,7 +503,8 @@ export async function runDueFollowUps() {
         where: { id: fu.id },
         data: { status: "SENT", subject: draft.subject, body: draft.body, sentAt: new Date() },
       });
-      await recordDailySendUsage(1);
+      if (accountId) await recordAccountSend(accountId);
+      else await recordDailySendUsage(1);
       await logActivity({
         companyId: fu.outreach.companyId,
         leadId: fu.outreach.leadId,

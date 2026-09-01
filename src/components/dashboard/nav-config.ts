@@ -10,7 +10,10 @@ export interface NavSection {
 
 export const navSections: NavSection[] = [
   {
-    items: [{ label: "Overview", href: "/overview" }],
+    items: [
+      { label: "Overview", href: "/overview" },
+      { label: "AI Assistant", href: "/assistant" },
+    ],
   },
   {
     label: "Prospecting",

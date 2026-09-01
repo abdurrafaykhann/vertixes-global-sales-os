@@ -51,6 +51,9 @@ export function LeadsTable() {
   const [contactSeniority, setContactSeniority] = useState("");
   const [hasLinkedIn, setHasLinkedIn] = useState(false);
   const [websiteOpportunityTier, setWebsiteOpportunityTier] = useState("");
+  const [industry, setIndustry] = useState("");
+  const [industries, setIndustries] = useState<{ industry: string; count: number }[]>([]);
+  const [deleting, setDeleting] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -62,6 +65,7 @@ export function LeadsTable() {
     if (contactSeniority) params.set("contactSeniority", contactSeniority);
     if (hasLinkedIn) params.set("hasLinkedIn", "true");
     if (websiteOpportunityTier) params.set("websiteOpportunityTier", websiteOpportunityTier);
+    if (industry) params.set("industry", industry);
     params.set("sortBy", sortBy);
     params.set("sortDir", sortDir);
 
@@ -70,12 +74,29 @@ export function LeadsTable() {
     setLeads(data.leads ?? []);
     setSelected(new Set());
     setLoading(false);
-  }, [search, status, sortBy, sortDir, campaignId, minLeadScore, contactSeniority, hasLinkedIn, websiteOpportunityTier]);
+  }, [
+    search,
+    status,
+    sortBy,
+    sortDir,
+    campaignId,
+    minLeadScore,
+    contactSeniority,
+    hasLinkedIn,
+    websiteOpportunityTier,
+    industry,
+  ]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- data fetch on mount / filter change
     load();
   }, [load]);
+
+  useEffect(() => {
+    fetch("/api/leads/industries")
+      .then((res) => res.json())
+      .then((data) => setIndustries(data.industries ?? []));
+  }, []);
 
   function toggleSelected(id: string) {
     setSelected((prev) => {
@@ -130,6 +151,25 @@ export function LeadsTable() {
       ),
     );
     setQualifying(false);
+    load();
+  }
+
+  async function deleteSelected() {
+    if (selected.size === 0) return;
+    if (
+      !window.confirm(
+        `Delete ${selected.size} lead${selected.size === 1 ? "" : "s"}? This can't be undone.`,
+      )
+    ) {
+      return;
+    }
+    setDeleting(true);
+    await fetch("/api/leads/bulk-delete", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ leadIds: Array.from(selected) }),
+    });
+    setDeleting(false);
     load();
   }
 
@@ -242,6 +282,18 @@ export function LeadsTable() {
           <option value="LOW">Website opp: Low</option>
           <option value="NONE">Website opp: None</option>
         </select>
+        <select
+          value={industry}
+          onChange={(e) => setIndustry(e.target.value)}
+          className="rounded-md border border-border bg-surface px-2.5 py-1.5 text-sm"
+        >
+          <option value="">All industries</option>
+          {industries.map((i) => (
+            <option key={i.industry} value={i.industry}>
+              {i.industry} ({i.count})
+            </option>
+          ))}
+        </select>
 
         {selected.size > 0 && (
           <div className="flex items-center gap-2 ml-auto">
@@ -279,6 +331,13 @@ export function LeadsTable() {
               title="Fast AI qualification score — works even before Research has run"
             >
               {qualifying ? "Starting..." : "Qualify"}
+            </button>
+            <button
+              onClick={deleteSelected}
+              disabled={deleting}
+              className="rounded-md border border-danger/40 text-danger px-3 py-1.5 text-sm disabled:opacity-60"
+            >
+              {deleting ? "Deleting..." : "Delete"}
             </button>
           </div>
         )}

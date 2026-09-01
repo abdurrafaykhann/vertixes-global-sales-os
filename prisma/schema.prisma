@@ -324,6 +324,12 @@ model ImportBatch {
   invalidCount      Int               @default(0)
   errorReport       Json?
   errorMessage      String?
+  // When true, every lead this batch creates/updates automatically
+  // runs Qualify -> Research -> draft Outreach once the import itself
+  // finishes — see server/services/auto-pipeline.ts. Approval/sending
+  // still always requires a human; this only automates getting to a
+  // reviewable draft.
+  autoPipeline      Boolean           @default(false)
   createdById       String?
   createdBy         User?             @relation(fields: [createdById], references: [id])
   createdAt         DateTime          @default(now())
@@ -368,6 +374,8 @@ enum ActivityType {
   DISCOVERY_JOB_FAILED
   WEBSITE_CONCEPT_GENERATED
   WEBSITE_CONCEPT_FAILED
+  LEAD_DELETED
+  AUTO_PIPELINE_STARTED
 }
 
 model Activity {
@@ -828,6 +836,43 @@ model WebsiteConcept {
 }
 
 // ---------------------------------------------------------------------
+// Multi-inbox sending (Outreach extension)
+// ---------------------------------------------------------------------
+
+// A user-added mailbox for sending/receiving outreach — the DB-backed,
+// multi-account alternative to the single SMTP_HOST/IMAP_HOST env-var
+// mailbox. When at least one active row exists here, it takes over
+// entirely from the env-based single account (see
+// get-email-provider.ts/get-email-inbox-provider.ts); when none exist,
+// the env-based account keeps working exactly as before — zero
+// regression for an install that hasn't added any inboxes yet.
+// Passwords are encrypted at rest (server/services/crypto.ts) and are
+// never returned to the client in plain form.
+model EmailAccount {
+  id              String   @id @default(cuid())
+  label           String
+  smtpHost        String
+  smtpPort        Int      @default(587)
+  smtpUser        String
+  smtpPasswordEnc String
+  smtpFrom        String?
+  // IMAP falls back to the SMTP host/user/password above when unset —
+  // same convention the single-account env vars already use.
+  imapHost        String?
+  imapUser        String?
+  imapPasswordEnc String?
+  dailySendLimit  Int      @default(50)
+  sentToday       Int      @default(0)
+  usageDay        String?
+  isDefault       Boolean  @default(false)
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  outreaches Outreach[]
+}
+
+// ---------------------------------------------------------------------
 // Outreach (Phase 6)
 // ---------------------------------------------------------------------
 
@@ -856,6 +901,8 @@ model Outreach {
   company           Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
   contactId         String?
   contact           Contact?           @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  emailAccountId    String?
+  emailAccount      EmailAccount?      @relation(fields: [emailAccountId], references: [id], onDelete: SetNull)
   status            OutreachStatus     @default(DRAFTING)
   subject           String
   body              String
@@ -906,6 +953,10 @@ model OutreachStrategy {
   evidenceSourceUrl      String?
   opportunitySummary     String
   vertixesSolution       String
+  // 1-3 further plain-English ways Vertixes could realistically help
+  // this specific business, beyond the single primary solution above —
+  // grounded in the same evidence, never a generic capability list.
+  additionalCapabilities String[]       @default([])
   decisionMakerRelevance RelevanceLevel
   outreachAngle          String
   cta                    String

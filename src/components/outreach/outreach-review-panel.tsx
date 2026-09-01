@@ -83,6 +83,13 @@ export function OutreachReviewPanel({ data }: { data: OutreachReviewData }) {
           <div>
             <div className="text-[11px] uppercase tracking-wide text-muted mb-1">Solution</div>
             <p>{strategy.vertixesSolution}</p>
+            {strategy.additionalCapabilities.length > 0 && (
+              <ul className="mt-1 text-xs text-muted list-disc list-inside">
+                {strategy.additionalCapabilities.map((c) => (
+                  <li key={c}>{c}</li>
+                ))}
+              </ul>
+            )}
           </div>
           <div>
             <div className="text-[11px] uppercase tracking-wide text-muted mb-1">Contact</div>

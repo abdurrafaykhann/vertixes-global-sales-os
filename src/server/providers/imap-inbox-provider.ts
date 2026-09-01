@@ -3,26 +3,39 @@ import { simpleParser } from "mailparser";
 import type { EmailInboxProvider, InboundEmail } from "./email-inbox-provider";
 import { EmailInboxProviderNotConfiguredError } from "./email-inbox-provider";
 
+export interface ImapConfig {
+  host: string;
+  port?: number;
+  user: string;
+  password: string;
+}
+
 /**
  * Free — reads real replies via IMAP from any standard mailbox (the
  * same one SMTP sends from, in most setups). Falls back to SMTP_* env
  * vars when IMAP_* aren't set separately, since it's usually the same
  * mailbox both sending and receiving.
+ *
+ * Accepts an explicit config (a real, decrypted EmailAccount row) or
+ * falls back to the single legacy IMAP/SMTP env vars when none is
+ * given — the legacy single-mailbox path.
  */
 export class ImapInboxProvider implements EmailInboxProvider {
   readonly name = "imap";
 
+  constructor(private readonly config?: ImapConfig) {}
+
   private get host() {
-    return process.env.IMAP_HOST || process.env.SMTP_HOST;
+    return this.config?.host ?? process.env.IMAP_HOST ?? process.env.SMTP_HOST;
   }
   private get user() {
-    return process.env.IMAP_USER || process.env.SMTP_USER;
+    return this.config?.user ?? process.env.IMAP_USER ?? process.env.SMTP_USER;
   }
   private get password() {
-    return process.env.IMAP_PASSWORD || process.env.SMTP_PASSWORD;
+    return this.config?.password ?? process.env.IMAP_PASSWORD ?? process.env.SMTP_PASSWORD;
   }
   private get port() {
-    return Number(process.env.IMAP_PORT) || 993;
+    return this.config?.port ?? (Number(process.env.IMAP_PORT) || 993);
   }
 
   isConfigured(): boolean {

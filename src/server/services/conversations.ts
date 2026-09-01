@@ -1,8 +1,9 @@
 import { db } from "@/server/db";
 import { getAIProvider } from "@/server/providers/get-ai-provider";
-import { getEmailInboxProvider } from "@/server/providers/get-email-inbox-provider";
-import { getEmailProvider } from "@/server/providers/get-email-provider";
+import { getAllInboxProviders } from "@/server/providers/get-email-inbox-provider";
+import { pickEmailProviderForSend } from "@/server/providers/get-email-provider";
 import { EmailProviderNotConfiguredError } from "@/server/providers/email-provider";
+import { hasAnyEmailAccounts, recordAccountSend } from "./email-accounts";
 import { getLatestResearchBundle } from "./research-retrieval";
 import { getConversationSettings, getDailySendUsage, recordDailySendUsage } from "./settings";
 import { logActivity } from "./activity";
@@ -132,8 +133,8 @@ function mentionsPricing(text: string): boolean {
  * triggered route for now.
  */
 export async function checkInboxAndClassify() {
-  const inbox = getEmailInboxProvider();
-  const messages = await inbox.fetchUnseenMessages();
+  const inboxes = await getAllInboxProviders();
+  const messages = (await Promise.all(inboxes.map((inbox) => inbox.fetchUnseenMessages()))).flat();
 
   let processed = 0;
   let escalated = 0;
@@ -293,12 +294,15 @@ export async function approveAndSendResponse(messageId: string, userId: string, 
     throw new Error("No contact email on file to send to.");
   }
 
-  const { remaining } = await getDailySendUsage();
-  if (remaining <= 0) {
-    throw new Error("Today's daily send limit has been reached — try again once it resets.");
+  const usingAccounts = await hasAnyEmailAccounts();
+  if (!usingAccounts) {
+    const { remaining } = await getDailySendUsage();
+    if (remaining <= 0) {
+      throw new Error("Today's daily send limit has been reached — try again once it resets.");
+    }
   }
 
-  const emailProvider = getEmailProvider();
+  const { provider: emailProvider, accountId } = await pickEmailProviderForSend();
   if (!emailProvider.isConfigured()) throw new EmailProviderNotConfiguredError();
 
   const replySubject = inboundMessage.subject
@@ -325,7 +329,8 @@ export async function approveAndSendResponse(messageId: string, userId: string, 
     },
   });
 
-  await recordDailySendUsage(1);
+  if (accountId) await recordAccountSend(accountId);
+  else await recordDailySendUsage(1);
   await logActivity({
     companyId: conversation.companyId,
     leadId: conversation.leadId,

@@ -66,6 +66,51 @@ export async function startResearch(leadId: string) {
 }
 
 /**
+ * Same as startResearch(), but awaits the pipeline to a terminal state
+ * before returning — for a caller that's already running detached
+ * (e.g. the CSV auto-pipeline orchestrator) and needs to know research
+ * genuinely finished before starting the next stage (Outreach). Bounds
+ * the wait at 5 minutes so a stuck job can't hang the caller forever;
+ * covers both the in-process executor (already synchronous by the time
+ * runOrTriggerResearch resolves) and an n8n-driven run (polls until the
+ * n8n callback marks it COMPLETED/FAILED).
+ */
+export async function runResearchAndAwaitCompletion(leadId: string): Promise<{ jobId: string; status: string }> {
+  const lead = await db.lead.findUnique({ where: { id: leadId }, include: { company: true } });
+  if (!lead) throw new Error("Lead not found");
+
+  const job = await createWorkflowRun({
+    workflowType: "COMPANY_RESEARCH",
+    companyId: lead.companyId,
+    leadId: lead.id,
+  });
+
+  await db.lead.update({ where: { id: leadId }, data: { researchStatus: "PENDING" } });
+  await logActivity({
+    companyId: lead.companyId,
+    leadId: lead.id,
+    type: "RESEARCH_STARTED",
+    message: `Research started for ${lead.company.name} (auto-pipeline).`,
+  });
+
+  try {
+    await runOrTriggerResearch(job.id, lead.companyId, lead.company.website, lead.id);
+  } catch (err) {
+    console.error(`Research pipeline ${job.id} crashed:`, err);
+  }
+
+  const timeoutMs = 5 * 60 * 1000;
+  const start = Date.now();
+  let finalJob = await getWorkflowRun(job.id);
+  while (finalJob && (finalJob.status === "QUEUED" || finalJob.status === "RUNNING") && Date.now() - start < timeoutMs) {
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+    finalJob = await getWorkflowRun(job.id);
+  }
+
+  return { jobId: job.id, status: finalJob?.status ?? "FAILED" };
+}
+
+/**
  * Tries n8n first (when configured and a "research" webhook is wired
  * up there) — same public interface either way, per docs/workflows.md
  * §n8n integration boundary. n8n then drives the job to completion by

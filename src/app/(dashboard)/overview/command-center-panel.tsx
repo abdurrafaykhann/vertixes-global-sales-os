@@ -9,9 +9,16 @@ interface MatchRow {
 }
 
 interface ParsedResult {
-  action: "research" | "qualify" | "unsupported";
+  action: "research" | "qualify" | "delete" | "auto_pipeline" | "unsupported";
   explanation: string;
 }
+
+const ACTION_LABELS: Record<string, string> = {
+  research: "Research",
+  qualify: "Qualify",
+  delete: "Delete",
+  auto_pipeline: "Full pipeline (qualify → research → draft outreach)",
+};
 
 export function CommandCenterPanel() {
   const [instruction, setInstruction] = useState("");
@@ -69,8 +76,13 @@ export function CommandCenterPanel() {
     <div className="rounded-lg border border-border p-4">
       <h2 className="text-sm font-medium mb-1">AI Command Center</h2>
       <p className="text-xs text-muted mb-3">
-        Describe an action in plain language — it can only trigger Research or Qualify on matching leads, and
-        always asks you to confirm the exact list first.
+        Describe an action in plain language — it can trigger Research, Qualify, Delete, or the full
+        qualify → research → draft-outreach pipeline on matching leads, and always asks you to confirm
+        the exact list first. For a full chat experience with CSV upload, use the{" "}
+        <a href="/assistant" className="text-accent hover:underline">
+          AI Assistant
+        </a>
+        .
       </p>
 
       <div className="flex gap-2">
@@ -120,7 +132,9 @@ export function CommandCenterPanel() {
                   disabled={executing}
                   className="mt-3 rounded-md bg-success text-white text-xs font-medium px-3 py-1.5 disabled:opacity-60"
                 >
-                  {executing ? "Starting..." : `Run ${result.action} on ${matches.length} lead(s)`}
+                  {executing
+                    ? "Starting..."
+                    : `Run ${ACTION_LABELS[result.action] ?? result.action} on ${matches.length} lead(s)`}
                 </button>
               )}
             </>

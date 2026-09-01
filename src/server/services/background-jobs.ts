@@ -23,14 +23,15 @@ import { logActivity } from "./activity";
 
 // Confirmed live: the self-chain's own dispatch (triggerTick) does not
 // reliably land every time on this platform — a stalled job has needed
-// the self-heal below to recover, repeatedly, in production. Since
-// AUTO_PIPELINE now processes one STAGE per tick (not a whole 3-stage
-// lead), a legitimate in-flight tick finishes in well under a minute in
-// practice, so this can stay short without risking a false self-heal
-// racing real work — short enough that the Jobs page's own 4s polling
-// loop effectively becomes the reliable driver whenever it's open, and
-// any other status check nudges a stalled job back to life quickly too.
-const TICK_STALE_MS = 20_000;
+// the self-heal below to recover, repeatedly, in production. AUTO_
+// PIPELINE now processes one STAGE per tick rather than a whole
+// 3-stage lead, but the outreach-draft stage alone still chains 3 AI
+// calls (strategist, variants, QC) and can legitimately run 20-40s+ —
+// confirmed 20s was too aggressive here and raced that stage, causing
+// a redundant concurrent re-attempt on the same lead. 50s gives real
+// margin below the 60s tick budget without being so long that a truly
+// stalled job takes forever to recover.
+const TICK_STALE_MS = 50_000;
 
 interface JobResultEntry {
   leadId: string;

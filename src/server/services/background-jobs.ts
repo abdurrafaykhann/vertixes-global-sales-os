@@ -50,7 +50,7 @@ const ABANDONED_RESEARCH_MS = 15 * 60 * 1000;
 
 // Attempts older than this don't count toward the retry cap — see the
 // comment on advanceResearch's recentAttempts filter.
-const RECENT_ATTEMPT_WINDOW_MS = 2 * 60 * 60 * 1000;
+const RECENT_ATTEMPT_WINDOW_MS = 15 * 60 * 1000;
 
 interface JobResultEntry {
   leadId: string;

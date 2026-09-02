@@ -651,13 +651,38 @@ async function runResearchStageB(
   }
 }
 
+// Confirmed live: stage C's two AI-driven enrichment calls
+// (ensureSolutionMatches, ensureSalesIntelligence) can, between them,
+// still exceed the tick budget for some companies — a nudged retry
+// just restarts stage C from scratch and hits the same wall forever,
+// since neither has its own internal checkpoint. Rather than split
+// them into yet more self-chained stages, cap the time actually spent
+// on them: past this, skip whatever's left and finalize anyway. Both
+// are non-critical enrichment (their own try/catch already treats a
+// failure as non-fatal) — unlike opportunity scoring just below, which
+// downstream AUTO_PIPELINE outreach drafting genuinely requires, so
+// that one runs first and unconditionally, not subject to this budget.
+const STAGE_C_ENRICHMENT_BUDGET_MS = 35_000;
+
 async function runResearchStageC(
   jobId: string,
   job: WorkflowRun,
   company: { id: string; name: string },
   report: { id: string },
 ) {
-  await updateWorkflowRun(jobId, { currentStage: "Matching solutions", progress: 94 });
+  // Fast and deterministic (no AI call) — and required by the
+  // downstream AUTO_PIPELINE outreach stage — so this always runs,
+  // before the two slower enrichment calls that might eat the budget.
+  await updateWorkflowRun(jobId, { currentStage: "Scoring opportunity", progress: 94 });
+  try {
+    await computeOpportunity(report.id);
+  } catch (err) {
+    console.error(`Opportunity scoring failed for research report ${report.id}:`, err);
+  }
+
+  const enrichmentStart = Date.now();
+
+  await updateWorkflowRun(jobId, { currentStage: "Matching solutions", progress: 96 });
   try {
     await ensureSolutionMatches(company.id, report.id);
   } catch (err) {
@@ -667,21 +692,15 @@ async function runResearchStageC(
     console.error(`Solution matching failed for research report ${report.id}:`, err);
   }
 
-  await updateWorkflowRun(jobId, { currentStage: "Building sales intelligence", progress: 97 });
-  try {
-    await ensureSalesIntelligence(report.id);
-  } catch (err) {
-    console.error(`Sales intelligence generation failed for research report ${report.id}:`, err);
-  }
-
-  await updateWorkflowRun(jobId, { currentStage: "Scoring opportunity", progress: 99 });
-  try {
-    await computeOpportunity(report.id);
-  } catch (err) {
-    // Best-effort, same pattern as solution matching / sales
-    // intelligence above — a scoring failure doesn't invalidate the
-    // research itself.
-    console.error(`Opportunity scoring failed for research report ${report.id}:`, err);
+  if (Date.now() - enrichmentStart < STAGE_C_ENRICHMENT_BUDGET_MS) {
+    await updateWorkflowRun(jobId, { currentStage: "Building sales intelligence", progress: 98 });
+    try {
+      await ensureSalesIntelligence(report.id);
+    } catch (err) {
+      console.error(`Sales intelligence generation failed for research report ${report.id}:`, err);
+    }
+  } else {
+    console.error(`Skipping sales intelligence for research report ${report.id} — over enrichment time budget.`);
   }
 
   await updateWorkflowRun(jobId, {

@@ -3,7 +3,7 @@ import { after } from "next/server";
 import { db } from "@/server/db";
 import type { BackgroundJobKind, Prisma } from "@prisma/client";
 import { getAppBaseUrl } from "@/lib/app-url";
-import { startResearch } from "./research";
+import { startResearch, runResearchPipeline } from "./research";
 import { qualifyLead } from "./lead-qualification";
 import { generateOutreachDraft, OutreachQualityError, OutreachQcRejectedError } from "./outreach";
 import { logActivity } from "./activity";
@@ -35,6 +35,18 @@ const TICK_STALE_MS = 50_000;
 
 // See the retry-cap comment further down where this is used.
 const MAX_RESEARCH_ATTEMPTS_PER_LEAD = 3;
+
+// A RUNNING research attempt this stale has very likely lost its own
+// self-chain (research.ts's triggerResearchContinue can fail to land,
+// same as this file's own triggerTick) — nudge it directly rather than
+// waiting indefinitely. Past ABANDONED, treat it as dead: confirmed
+// live, WorkflowRun rows from testing before self-chaining existed sat
+// RUNNING forever with no path to ever reaching a terminal status,
+// which silently defeated the retry cap below (it only counts a
+// FAILED latest attempt, so an eternally-RUNNING one blocked the whole
+// lead forever instead of ever being retried or given up on).
+const STALE_RESEARCH_MS = 3 * 60 * 1000;
+const ABANDONED_RESEARCH_MS = 15 * 60 * 1000;
 
 interface JobResultEntry {
   leadId: string;
@@ -219,8 +231,21 @@ async function advanceResearch(leadId: string, companyName: string): Promise<Sta
     return { leadDone: true, entry: { leadId, companyName, ok: true, error: null } };
   }
 
-  // QUEUED or RUNNING — already in progress via its own self-chain,
-  // just check again next tick rather than touching it.
+  // QUEUED or RUNNING. Normally its own self-chain is advancing it —
+  // just check again next tick. But if it's gone quiet for a while,
+  // that self-chain likely died; nudge it directly (cheap, idempotent —
+  // runResearchPipeline no-ops on a job that isn't actually stuck). If
+  // it's been quiet for a very long time, treat it as abandoned so the
+  // retry cap above can eventually count it and move on.
+  const staleMs = Date.now() - latest.updatedAt.getTime();
+  if (staleMs > ABANDONED_RESEARCH_MS) {
+    await db.workflowRun.update({
+      where: { id: latest.id },
+      data: { status: "FAILED", errorMessage: "Abandoned — no progress for over 15 minutes.", finishedAt: new Date() },
+    });
+  } else if (staleMs > STALE_RESEARCH_MS) {
+    runResearchPipeline(latest.id).catch((err) => console.error(`Research nudge for ${latest.id} failed:`, err));
+  }
   return { leadDone: false };
 }
 

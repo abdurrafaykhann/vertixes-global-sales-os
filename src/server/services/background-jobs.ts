@@ -350,6 +350,17 @@ async function processOneStage(kind: BackgroundJobKind, leadId: string): Promise
  * re-derives the next stage from the lead's real persisted state, not
  * from anything this function remembers, so a retry resumes correctly
  * instead of redoing already-finished work.
+ *
+ * Every write here is optimistically locked against the job's
+ * updatedAt read at the top of this function (or re-read after the
+ * claim step) — confirmed live: two ticks (the normal self-chain and a
+ * self-heal, both legitimate) can genuinely run concurrently, and a
+ * plain read-then-write of the results array let the later one
+ * silently clobber the earlier one's completed lead, losing its
+ * result entirely without processedCount ever reflecting it. An
+ * updateMany that also matches on updatedAt affects 0 rows if another
+ * tick wrote in between, which this treats as "someone else is already
+ * handling this" and backs off rather than overwriting.
  */
 export async function runBackgroundJobTick(jobId: string): Promise<void> {
   const job = await db.backgroundJob.findUnique({ where: { id: jobId } });
@@ -368,10 +379,11 @@ export async function runBackgroundJobTick(jobId: string): Promise<void> {
     // Nothing left — another tick (or this one, racing) already
     // finished every lead. The guard above already ruled out
     // COMPLETED/FAILED, so this job genuinely still needs finalizing.
-    await db.backgroundJob.update({
-      where: { id: jobId },
+    const claim = await db.backgroundJob.updateMany({
+      where: { id: jobId, updatedAt: job.updatedAt },
       data: { status: "COMPLETED", completedAt: new Date() },
     });
+    if (claim.count === 0) return; // another tick already changed this job — let it own the finalize
     await logActivity({
       type: job.kind === "AUTO_PIPELINE" ? "AUTO_PIPELINE_STARTED" : "NOTE",
       message: `Background job (${job.kind.toLowerCase()}) finished — ${job.succeededCount} of ${job.totalCount} lead(s) succeeded.`,
@@ -379,8 +391,8 @@ export async function runBackgroundJobTick(jobId: string): Promise<void> {
     return;
   }
 
-  await db.backgroundJob.update({
-    where: { id: jobId },
+  const claim = await db.backgroundJob.updateMany({
+    where: { id: jobId, updatedAt: job.updatedAt },
     data: {
       status: "RUNNING",
       startedAt: job.startedAt ?? new Date(),
@@ -388,6 +400,17 @@ export async function runBackgroundJobTick(jobId: string): Promise<void> {
       lastTickAt: new Date(),
     },
   });
+  if (claim.count === 0) {
+    // Another tick raced us and already claimed/modified this job
+    // since we read it — back off instead of duplicating its work.
+    return;
+  }
+
+  // Re-read to pick up the fresh updatedAt our own claim above just
+  // set, so the FINAL write below is optimistically locked against
+  // THAT, not the (now stale) value from the top of this function.
+  const claimedJob = await db.backgroundJob.findUnique({ where: { id: jobId } });
+  if (!claimedJob) return;
 
   const stage = await processOneStage(job.kind, nextLeadId);
 
@@ -408,16 +431,16 @@ export async function runBackgroundJobTick(jobId: string): Promise<void> {
   // FINAL stage's tick — earlier stages ran as separate ticks whose
   // time isn't attributed here. The ETA this feeds is a rough estimate
   // for that job kind, not exact; it's never used to gate correctness.
-  const elapsedMs = job.lastTickAt ? Date.now() - job.lastTickAt.getTime() : 0;
-  const avgMsPerLead = job.avgMsPerLead
-    ? Math.round((job.avgMsPerLead * (processedCount - 1) + elapsedMs) / processedCount)
+  const elapsedMs = claimedJob.lastTickAt ? Date.now() - claimedJob.lastTickAt.getTime() : 0;
+  const avgMsPerLead = claimedJob.avgMsPerLead
+    ? Math.round((claimedJob.avgMsPerLead * (processedCount - 1) + elapsedMs) / processedCount)
     : elapsedMs;
 
   const remaining = leadIds.length - processedCount;
   const nowDone = remaining <= 0;
 
-  await db.backgroundJob.update({
-    where: { id: jobId },
+  const finalWrite = await db.backgroundJob.updateMany({
+    where: { id: jobId, updatedAt: claimedJob.updatedAt },
     data: {
       status: nowDone ? "COMPLETED" : "RUNNING",
       processedCount,
@@ -430,6 +453,14 @@ export async function runBackgroundJobTick(jobId: string): Promise<void> {
       lastTickAt: new Date(),
     },
   });
+  if (finalWrite.count === 0) {
+    // Something else touched this job between our claim and now (e.g.
+    // a cancel, or another concurrent tick) — don't blindly overwrite
+    // it with our possibly-stale view. Just nudge the chain and let
+    // the next tick reconcile from fresh state.
+    triggerTick(jobId);
+    return;
+  }
 
   if (nowDone) {
     await logActivity({

@@ -48,6 +48,10 @@ const MAX_RESEARCH_ATTEMPTS_PER_LEAD = 3;
 const STALE_RESEARCH_MS = 3 * 60 * 1000;
 const ABANDONED_RESEARCH_MS = 15 * 60 * 1000;
 
+// Attempts older than this don't count toward the retry cap — see the
+// comment on advanceResearch's recentAttempts filter.
+const RECENT_ATTEMPT_WINDOW_MS = 2 * 60 * 60 * 1000;
+
 interface JobResultEntry {
   leadId: string;
   companyName: string;
@@ -201,21 +205,27 @@ function errMsg(err: unknown): string {
  * re-derive-from-DB-state pattern used everywhere else in this file.
  */
 async function advanceResearch(leadId: string, companyName: string): Promise<StageResult> {
-  const attempts = await db.workflowRun.findMany({
+  const allAttempts = await db.workflowRun.findMany({
     where: { leadId, workflowType: "COMPANY_RESEARCH" },
     orderBy: { createdAt: "desc" },
   });
-  const latest = attempts[0];
+  const latest = allAttempts[0];
+  // The retry cap only makes sense for repeated failures within ONE
+  // real run — an attempt from hours ago (an earlier, unrelated
+  // session, or testing) shouldn't count against a fresh run today.
+  // Confirmed live: without this window, leads with old test history
+  // hit the cap immediately, before the current code ever got a shot.
+  const recentAttempts = allAttempts.filter((a) => Date.now() - a.createdAt.getTime() < RECENT_ATTEMPT_WINDOW_MS);
 
   if (!latest || latest.status === "FAILED") {
-    if (attempts.length >= MAX_RESEARCH_ATTEMPTS_PER_LEAD) {
+    if (recentAttempts.length >= MAX_RESEARCH_ATTEMPTS_PER_LEAD) {
       return {
         leadDone: true,
         entry: {
           leadId,
           companyName,
           ok: false,
-          error: `Research did not complete after ${attempts.length} attempts — it likely keeps exceeding the platform's time limit for this company. Try running Research on it individually from the Leads page, or upgrade the Vercel plan for a longer function duration.`,
+          error: `Research did not complete after ${recentAttempts.length} attempts — it likely keeps exceeding the platform's time limit for this company. Try running Research on it individually from the Leads page, or upgrade the Vercel plan for a longer function duration.`,
         },
       };
     }

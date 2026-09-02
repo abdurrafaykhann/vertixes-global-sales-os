@@ -62,6 +62,22 @@ export function verifyResearchContinueToken(jobId: string, token: string | null)
  * bounded to an 8s wait before we stop waiting on it, same reasoning
  * as triggerTick) works correctly from every calling context.
  */
+/**
+ * Public entry point for nudging a research pipeline from OUTSIDE this
+ * module (background-jobs.ts's AUTO_PIPELINE research stage) —
+ * dispatches over HTTP rather than calling runResearchPipeline
+ * in-process. Confirmed live: an in-process, un-awaited, fire-and-
+ * forget call has no after()/waitUntil protection, so the platform can
+ * freeze the caller's invocation before the nudge gets to do any real
+ * work at all — the exact same class of bug as the deadlock this
+ * module's own self-chain hit before it shipped. Callers should await
+ * this (it's bounded to ~8s, same as the internal self-chain dispatch)
+ * rather than leaving it unawaited.
+ */
+export async function nudgeResearchPipeline(jobId: string): Promise<void> {
+  await triggerResearchContinue(jobId);
+}
+
 async function triggerResearchContinue(jobId: string) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 8000);

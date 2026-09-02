@@ -3,7 +3,7 @@ import { after } from "next/server";
 import { db } from "@/server/db";
 import type { BackgroundJobKind, Prisma } from "@prisma/client";
 import { getAppBaseUrl } from "@/lib/app-url";
-import { startResearch, runResearchPipeline } from "./research";
+import { startResearch, nudgeResearchPipeline } from "./research";
 import { qualifyLead } from "./lead-qualification";
 import { generateOutreachDraft, OutreachQualityError, OutreachQcRejectedError } from "./outreach";
 import { logActivity } from "./activity";
@@ -243,10 +243,13 @@ async function advanceResearch(leadId: string, companyName: string): Promise<Sta
 
   // QUEUED or RUNNING. Normally its own self-chain is advancing it —
   // just check again next tick. But if it's gone quiet for a while,
-  // that self-chain likely died; nudge it directly (cheap, idempotent —
-  // runResearchPipeline no-ops on a job that isn't actually stuck). If
-  // it's been quiet for a very long time, treat it as abandoned so the
-  // retry cap above can eventually count it and move on.
+  // that self-chain likely died; nudge it over HTTP (idempotent — a
+  // no-op if it isn't actually stuck) rather than calling it in-process
+  // — an in-process, unawaited call has no after()/waitUntil
+  // protection and can be cut off before doing any real work, the same
+  // deadlock class this module's own self-chain had before it shipped.
+  // If it's been quiet for a very long time, treat it as abandoned so
+  // the retry cap above can eventually count it and move on.
   const staleMs = Date.now() - latest.updatedAt.getTime();
   if (staleMs > ABANDONED_RESEARCH_MS) {
     await db.workflowRun.update({
@@ -254,7 +257,7 @@ async function advanceResearch(leadId: string, companyName: string): Promise<Sta
       data: { status: "FAILED", errorMessage: "Abandoned — no progress for over 15 minutes.", finishedAt: new Date() },
     });
   } else if (staleMs > STALE_RESEARCH_MS) {
-    runResearchPipeline(latest.id).catch((err) => console.error(`Research nudge for ${latest.id} failed:`, err));
+    await nudgeResearchPipeline(latest.id);
   }
   return { leadDone: false };
 }

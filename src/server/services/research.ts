@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { db } from "@/server/db";
 import * as cheerio from "cheerio";
 import { getAIProvider } from "@/server/providers/get-ai-provider";
@@ -17,10 +18,65 @@ import { ensureSalesIntelligence } from "./sales-intelligence";
 import { computeOpportunity } from "./opportunity-engine";
 import { computeWebsiteOpportunity } from "./website-opportunity";
 import { triggerN8nWorkflow } from "./n8n-trigger";
-import type { Prisma } from "@prisma/client";
+import type { Prisma, WorkflowRun } from "@prisma/client";
 import { after } from "next/server";
+import { getAppBaseUrl } from "@/lib/app-url";
 
 const MAX_PAGE_TEXT_CHARS = 6000;
+
+// Confirmed live: the full research chain (website audit + business
+// research + problem discovery + solution matching + sales intelligence
+// + opportunity scoring — 4-5 sequential AI calls plus real network
+// fetches) can exceed even a 60s serverless budget, getting hard-killed
+// mid-flight before ever reaching a terminal status. Same self-chaining
+// pattern as background-jobs.ts: the pipeline runs as two checkpointed
+// stages instead of one atomic call, each its own bounded invocation
+// that fires the next stage itself before it exits. Signing/dispatch
+// logic is deliberately duplicated from background-jobs.ts rather than
+// shared — that code is already proven live and this keeps changes to
+// it at zero risk.
+function signResearchContinue(jobId: string): string {
+  const secret = process.env.AUTH_SECRET ?? "dev-fallback-secret";
+  return crypto.createHmac("sha256", secret).update(`research:${jobId}`).digest("hex");
+}
+
+export function verifyResearchContinueToken(jobId: string, token: string | null): boolean {
+  if (!token) return false;
+  const expected = signResearchContinue(jobId);
+  const a = Buffer.from(token);
+  const b = Buffer.from(expected);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+/**
+ * Deliberately NOT wrapped in after() — unlike background-jobs.ts's
+ * triggerTick. Reason: this can be reached from
+ * runResearchAndAwaitCompletion, which synchronously polls the
+ * WorkflowRun status in a loop within the SAME invocation right after
+ * calling this. after() only fires once THIS invocation's response is
+ * fully sent, but that can't happen until the poll loop resolves —
+ * which needs this dispatch to have actually fired. Wrapping it in
+ * after() here would deadlock: the poll loop would spin for its full
+ * timeout while the continuation that would advance the job sits
+ * queued behind it. A direct, immediately-dispatched fetch (still
+ * bounded to an 8s wait before we stop waiting on it, same reasoning
+ * as triggerTick) works correctly from every calling context.
+ */
+async function triggerResearchContinue(jobId: string) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 8000);
+  try {
+    await fetch(`${getAppBaseUrl()}/api/research/${jobId}/continue`, {
+      method: "POST",
+      headers: { "x-research-token": signResearchContinue(jobId) },
+      signal: controller.signal,
+    });
+  } catch {
+    // Aborting our own wait after dispatch is expected, not an error.
+  } finally {
+    clearTimeout(timeout);
+  }
+}
 
 function htmlToText(html: string): string {
   const $ = cheerio.load(html);
@@ -102,11 +158,28 @@ export async function runResearchAndAwaitCompletion(
   }
 
   const timeoutMs = 5 * 60 * 1000;
+  const staleMs = 50_000; // margin below the continue route's 60s maxDuration — see background-jobs.ts's TICK_STALE_MS for the same reasoning
   const start = Date.now();
   let finalJob = await getWorkflowRun(job.id);
+  let lastProgressAt = Date.now();
+  let lastSeenUpdatedAt = finalJob?.updatedAt.getTime() ?? 0;
+
   while (finalJob && (finalJob.status === "QUEUED" || finalJob.status === "RUNNING") && Date.now() - start < timeoutMs) {
     await new Promise((resolve) => setTimeout(resolve, 3000));
     finalJob = await getWorkflowRun(job.id);
+
+    const updatedAt = finalJob?.updatedAt.getTime() ?? lastSeenUpdatedAt;
+    if (updatedAt !== lastSeenUpdatedAt) {
+      lastSeenUpdatedAt = updatedAt;
+      lastProgressAt = Date.now();
+    } else if (finalJob && Date.now() - lastProgressAt > staleMs) {
+      // No progress in a while — the previous stage's continuation
+      // dispatch likely failed silently (same transient issue seen
+      // with background jobs). Nudge it directly rather than over
+      // HTTP, since we're already inside a server context.
+      lastProgressAt = Date.now();
+      runResearchPipeline(job.id).catch((err) => console.error(`Research self-heal for ${job.id} failed:`, err));
+    }
   }
 
   return { jobId: job.id, status: finalJob?.status ?? "FAILED", errorMessage: finalJob?.errorMessage ?? null };
@@ -188,9 +261,18 @@ async function markFailed(
   });
 }
 
-async function runResearchPipeline(jobId: string) {
+/**
+ * Stage dispatcher — figures out which of the 3 checkpointed stages
+ * this job still needs (by what's already persisted, not by anything
+ * remembered in memory) and runs exactly that one, then either
+ * finishes/fails or self-triggers the next stage. Safe to call
+ * repeatedly for the same jobId: a stage that already completed is
+ * skipped, matching the same idempotent-resume pattern used for
+ * AUTO_PIPELINE jobs in background-jobs.ts.
+ */
+export async function runResearchPipeline(jobId: string) {
   const job = await getWorkflowRun(jobId);
-  if (!job) return;
+  if (!job || job.status === "COMPLETED" || job.status === "FAILED") return;
 
   const company = await db.company.findUnique({ where: { id: job.companyId } });
   if (!company) {
@@ -198,6 +280,40 @@ async function runResearchPipeline(jobId: string) {
     return;
   }
 
+  const report = await db.researchReport.findFirst({ where: { workflowRunId: jobId } });
+
+  if (!report) {
+    const created = await runResearchStageA(jobId, job, company);
+    if (!created) return; // stage A failed and already called markFailed
+    await triggerResearchContinue(jobId);
+    return;
+  }
+
+  // "Problems found" can't distinguish "discovery hasn't run yet" from
+  // "discovery ran and genuinely found none" (a valid, expected
+  // outcome) — the workflow's own recorded stage is unambiguous and
+  // already tracked for the UI, so use that to resume correctly.
+  // "Identifying problems" is set as stage B STARTS (so a kill mid-AI-
+  // call still shows that as the current stage) — "Problems identified"
+  // is the real completion checkpoint, one step later.
+  const stageOrder = ["Evidence collected", "Identifying problems", "Problems identified", "Matching solutions", "Building sales intelligence", "Scoring opportunity", "Research complete"];
+  const stageIndex = stageOrder.indexOf(job.currentStage ?? "");
+
+  if (stageIndex < stageOrder.indexOf("Problems identified")) {
+    const ok = await runResearchStageB(jobId, job, company, report);
+    if (!ok) return; // stage B failed and already called markFailed
+    await triggerResearchContinue(jobId);
+    return;
+  }
+
+  await runResearchStageC(jobId, job, company, report);
+}
+
+async function runResearchStageA(
+  jobId: string,
+  job: WorkflowRun,
+  company: { id: string; website: string | null; name: string; industry: string | null; location: string | null; description: string | null },
+) {
   await updateWorkflowRun(jobId, {
     status: "RUNNING",
     currentStage: "Fetching website",
@@ -317,7 +433,7 @@ async function runResearchPipeline(jobId: string) {
       company.name,
       err instanceof Error ? err.message : "No AI provider available.",
     );
-    return;
+    return null;
   }
 
   const pageDigest =
@@ -368,7 +484,7 @@ async function runResearchPipeline(jobId: string) {
       company.name,
       `AI research analysis failed: ${err instanceof Error ? err.message : String(err)}`,
     );
-    return;
+    return null;
   }
 
   const report = await db.researchReport.create({
@@ -399,7 +515,9 @@ async function runResearchPipeline(jobId: string) {
     });
   }
 
-  const evidenceRows = await Promise.all(
+  // Stage B re-fetches these fresh from the DB rather than receiving
+  // them here — it may run as a separate invocation entirely.
+  await Promise.all(
     combinedEvidence.map((e) =>
       db.evidence.create({
         data: {
@@ -414,8 +532,31 @@ async function runResearchPipeline(jobId: string) {
   );
 
   await updateWorkflowRun(jobId, { currentStage: "Evidence collected", progress: 78 });
+  return report;
+}
 
-  // --- Problem discovery ---
+async function runResearchStageB(
+  jobId: string,
+  job: WorkflowRun,
+  company: { id: string; name: string },
+  report: { id: string; summary: string | null; businessModel: string | null },
+) {
+  const evidenceRows = await db.evidence.findMany({ where: { researchReportId: report.id } });
+
+  let ai;
+  try {
+    ai = await getAIProvider();
+  } catch (err) {
+    await markFailed(
+      jobId,
+      job.leadId,
+      job.companyId,
+      company.name,
+      err instanceof Error ? err.message : "No AI provider available.",
+    );
+    return false;
+  }
+
   await updateWorkflowRun(jobId, { currentStage: "Identifying problems", progress: 90 });
 
   const evidenceList = evidenceRows
@@ -449,8 +590,8 @@ async function runResearchPipeline(jobId: string) {
 
   const problemUserMessage = [
     `Company: ${company.name}`,
-    `Research summary: ${report.summary}`,
-    `Business model: ${report.businessModel}`,
+    `Research summary: ${report.summary ?? "(none)"}`,
+    `Business model: ${report.businessModel ?? "(none)"}`,
     "",
     "Numbered evidence:",
     evidenceList || "(no evidence collected)",
@@ -464,6 +605,11 @@ async function runResearchPipeline(jobId: string) {
       responseSchema: problemDiscoverySchema,
     });
     const discovered = result.parsed!;
+
+    // A prior attempt at this stage may have been killed mid-loop
+    // after inserting some problems but not others — clear them first
+    // so a retry can't create duplicates.
+    await db.problem.deleteMany({ where: { researchReportId: report.id } });
 
     for (const p of discovered.problems) {
       const problem = await db.problem.create({
@@ -489,50 +635,8 @@ async function runResearchPipeline(jobId: string) {
       }
     }
 
-    await updateWorkflowRun(jobId, { currentStage: "Matching solutions", progress: 94 });
-    try {
-      await ensureSolutionMatches(company.id, report.id);
-    } catch (err) {
-      // Best-effort enrichment — a failure here doesn't invalidate the
-      // research itself, it just means Recommended Solutions is empty
-      // until retried (e.g. from the client-report generation flow).
-      console.error(`Solution matching failed for research report ${report.id}:`, err);
-    }
-
-    await updateWorkflowRun(jobId, { currentStage: "Building sales intelligence", progress: 97 });
-    try {
-      await ensureSalesIntelligence(report.id);
-    } catch (err) {
-      console.error(`Sales intelligence generation failed for research report ${report.id}:`, err);
-    }
-
-    await updateWorkflowRun(jobId, { currentStage: "Scoring opportunity", progress: 99 });
-    try {
-      await computeOpportunity(report.id);
-    } catch (err) {
-      // Best-effort, same pattern as solution matching / sales
-      // intelligence above — a scoring failure doesn't invalidate the
-      // research itself.
-      console.error(`Opportunity scoring failed for research report ${report.id}:`, err);
-    }
-
-    await updateWorkflowRun(jobId, {
-      status: "COMPLETED",
-      currentStage: "Research complete",
-      progress: 100,
-      finishedAt: new Date(),
-    });
-
-    if (job.leadId) {
-      await db.lead.update({ where: { id: job.leadId }, data: { researchStatus: "DONE" } });
-    }
-
-    await logActivity({
-      companyId: company.id,
-      leadId: job.leadId ?? undefined,
-      type: "RESEARCH_COMPLETED",
-      message: `Research completed for ${company.name} — ${discovered.problems.length} problem(s) identified.`,
-    });
+    await updateWorkflowRun(jobId, { currentStage: "Problems identified", progress: 92 });
+    return true;
   } catch (err) {
     // Research report + evidence are already saved — only problem
     // discovery failed, so this is a partial result, not a total loss.
@@ -543,5 +647,59 @@ async function runResearchPipeline(jobId: string) {
       company.name,
       `Problem discovery failed (research report was still saved): ${err instanceof Error ? err.message : String(err)}`,
     );
+    return false;
   }
+}
+
+async function runResearchStageC(
+  jobId: string,
+  job: WorkflowRun,
+  company: { id: string; name: string },
+  report: { id: string },
+) {
+  await updateWorkflowRun(jobId, { currentStage: "Matching solutions", progress: 94 });
+  try {
+    await ensureSolutionMatches(company.id, report.id);
+  } catch (err) {
+    // Best-effort enrichment — a failure here doesn't invalidate the
+    // research itself, it just means Recommended Solutions is empty
+    // until retried (e.g. from the client-report generation flow).
+    console.error(`Solution matching failed for research report ${report.id}:`, err);
+  }
+
+  await updateWorkflowRun(jobId, { currentStage: "Building sales intelligence", progress: 97 });
+  try {
+    await ensureSalesIntelligence(report.id);
+  } catch (err) {
+    console.error(`Sales intelligence generation failed for research report ${report.id}:`, err);
+  }
+
+  await updateWorkflowRun(jobId, { currentStage: "Scoring opportunity", progress: 99 });
+  try {
+    await computeOpportunity(report.id);
+  } catch (err) {
+    // Best-effort, same pattern as solution matching / sales
+    // intelligence above — a scoring failure doesn't invalidate the
+    // research itself.
+    console.error(`Opportunity scoring failed for research report ${report.id}:`, err);
+  }
+
+  await updateWorkflowRun(jobId, {
+    status: "COMPLETED",
+    currentStage: "Research complete",
+    progress: 100,
+    finishedAt: new Date(),
+  });
+
+  if (job.leadId) {
+    await db.lead.update({ where: { id: job.leadId }, data: { researchStatus: "DONE" } });
+  }
+
+  const problemCount = await db.problem.count({ where: { researchReportId: report.id } });
+  await logActivity({
+    companyId: company.id,
+    leadId: job.leadId ?? undefined,
+    type: "RESEARCH_COMPLETED",
+    message: `Research completed for ${company.name} — ${problemCount} problem(s) identified.`,
+  });
 }

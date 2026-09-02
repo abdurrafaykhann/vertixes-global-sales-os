@@ -3,7 +3,7 @@ import { after } from "next/server";
 import { db } from "@/server/db";
 import type { BackgroundJobKind, Prisma } from "@prisma/client";
 import { getAppBaseUrl } from "@/lib/app-url";
-import { runResearchAndAwaitCompletion } from "./research";
+import { startResearch } from "./research";
 import { qualifyLead } from "./lead-qualification";
 import { generateOutreachDraft, OutreachQualityError, OutreachQcRejectedError } from "./outreach";
 import { logActivity } from "./activity";
@@ -175,6 +175,55 @@ function errMsg(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+/**
+ * Research is itself now a multi-stage, self-chaining pipeline (see
+ * research.ts) that keeps advancing on its own regardless of who
+ * called it — so this must NOT block-wait for it the way it used to.
+ * A tick that awaited runResearchAndAwaitCompletion could exceed the
+ * tick route's own 60s budget and get killed, even though research
+ * itself was still progressing fine independently; the killed tick
+ * looked like a failure and triggered pointless duplicate retries.
+ * Instead: kick research off (or start another attempt if the latest
+ * one failed and the retry cap isn't hit) and return immediately,
+ * checking again on a later tick — the standard non-blocking,
+ * re-derive-from-DB-state pattern used everywhere else in this file.
+ */
+async function advanceResearch(leadId: string, companyName: string): Promise<StageResult> {
+  const attempts = await db.workflowRun.findMany({
+    where: { leadId, workflowType: "COMPANY_RESEARCH" },
+    orderBy: { createdAt: "desc" },
+  });
+  const latest = attempts[0];
+
+  if (!latest || latest.status === "FAILED") {
+    if (attempts.length >= MAX_RESEARCH_ATTEMPTS_PER_LEAD) {
+      return {
+        leadDone: true,
+        entry: {
+          leadId,
+          companyName,
+          ok: false,
+          error: `Research did not complete after ${attempts.length} attempts — it likely keeps exceeding the platform's time limit for this company. Try running Research on it individually from the Leads page, or upgrade the Vercel plan for a longer function duration.`,
+        },
+      };
+    }
+    try {
+      await startResearch(leadId);
+    } catch (err) {
+      return { leadDone: true, entry: { leadId, companyName, ok: false, error: `Could not start research: ${errMsg(err)}` } };
+    }
+    return { leadDone: false };
+  }
+
+  if (latest.status === "COMPLETED") {
+    return { leadDone: true, entry: { leadId, companyName, ok: true, error: null } };
+  }
+
+  // QUEUED or RUNNING — already in progress via its own self-chain,
+  // just check again next tick rather than touching it.
+  return { leadDone: false };
+}
+
 interface StageResult {
   /** false = this lead needs another tick (one more stage); true = final outcome below. */
   leadDone: boolean;
@@ -209,23 +258,7 @@ async function processOneStage(kind: BackgroundJobKind, leadId: string): Promise
   }
 
   if (kind === "RESEARCH") {
-    try {
-      const research = await runResearchAndAwaitCompletion(leadId);
-      if (research.status !== "COMPLETED") {
-        return {
-          leadDone: true,
-          entry: {
-            leadId,
-            companyName,
-            ok: false,
-            error: research.errorMessage ?? `Research ended with status ${research.status}.`,
-          },
-        };
-      }
-      return { leadDone: true, entry: { leadId, companyName, ok: true, error: null } };
-    } catch (err) {
-      return { leadDone: true, entry: { leadId, companyName, ok: false, error: errMsg(err) } };
-    }
+    return advanceResearch(leadId, companyName);
   }
 
   // AUTO_PIPELINE, one stage at a time.
@@ -239,46 +272,14 @@ async function processOneStage(kind: BackgroundJobKind, leadId: string): Promise
   }
 
   if (lead.researchStatus !== "DONE") {
-    // Confirmed live: when a research chain gets hard-killed by the
-    // platform mid-flight (a real risk — it's several sequential AI
-    // calls, see runResearchPipeline), it never reaches a terminal
-    // COMPLETED/FAILED status, so lead.researchStatus stays "PENDING"
-    // forever and this AUTO_PIPELINE stage would otherwise retry the
-    // SAME lead on every tick indefinitely, wasting AI calls and
-    // blocking the rest of the job. Cap it: after a few genuine
-    // attempts, give up on this lead with a clear reason instead of
-    // looping forever.
-    const priorAttempts = await db.workflowRun.count({
-      where: { leadId, workflowType: "COMPANY_RESEARCH" },
-    });
-    if (priorAttempts >= MAX_RESEARCH_ATTEMPTS_PER_LEAD) {
-      return {
-        leadDone: true,
-        entry: {
-          leadId,
-          companyName,
-          ok: false,
-          error: `Research did not complete after ${priorAttempts} attempts — it likely keeps exceeding the platform's time limit for this company. Try running Research on it individually from the Leads page, or upgrade the Vercel plan for a longer function duration.`,
-        },
-      };
-    }
-
-    try {
-      const research = await runResearchAndAwaitCompletion(leadId);
-      if (research.status !== "COMPLETED") {
-        return {
-          leadDone: true,
-          entry: {
-            leadId,
-            companyName,
-            ok: false,
-            error: research.errorMessage ?? `Research ended with status ${research.status}.`,
-          },
-        };
-      }
-    } catch (err) {
-      return { leadDone: true, entry: { leadId, companyName, ok: false, error: `Research failed: ${errMsg(err)}` } };
-    }
+    const result = await advanceResearch(leadId, companyName);
+    // Only propagate advanceResearch's "done" when it's a genuine
+    // failure for THIS lead's whole AUTO_PIPELINE run — a successful
+    // research completion is NOT the end of this lead's work (outreach
+    // drafting is next), so that case falls through to "check again
+    // next tick," and the next tick's researchStatus check above will
+    // see DONE and move on to the outreach stage below.
+    if (result.leadDone && result.entry && !result.entry.ok) return result;
     return { leadDone: false };
   }
 

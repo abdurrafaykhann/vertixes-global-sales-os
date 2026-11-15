@@ -1,36 +1,89 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Vertixes AI Sales & Agency OS
 
-## Getting Started
+A B2B sales operating system for an AI-automation agency: it discovers local businesses, researches their websites, scores the opportunity, drafts evidence-grounded outreach for **human approval**, reads and classifies replies, and tracks everything in a CRM.
 
-First, run the development server:
+> **Status: active development on the `portfolio-v2` branch.** The core pipeline works end to end; several areas are being hardened. [What works today](#what-works-today) and [known gaps](#known-gaps) below are deliberately candid.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+## What it does
+
+```
+Discover → Research → Score → Draft → Human approval → Send → Classify replies → Follow up → CRM
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+- **Discovery:** manual entry, CSV import wizard (column mapping, duplicate detection, formula-injection neutralisation), campaign discovery via Google Places (optional) or OpenStreetMap.
+- **Research:** a 3-stage, checkpointed pipeline: real website audit, business research, problem discovery with linked evidence, solution matching, sales intelligence. Unknowns are reported as unknown, not guessed.
+- **Scoring:** a deterministic, explainable opportunity score with a stored weights snapshot.
+- **Outreach:** strategist → three variants → quality check → **a person approves every initial email**. Banned-phrase and placeholder gates run at approval time.
+- **Replies:** IMAP inbox polling, a 12-intent classifier, drafted responses, deterministic escalation for pricing/legal topics, and unsubscribe enforcement at the send layer.
+- **CRM:** table + drag-and-drop Kanban, activity timeline, Cal.com meeting sync, agent/case-study inventory, analytics.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Principles the code enforces
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- Never fabricate company information or contact details; only literal on-page values are stored.
+- Nothing is sent without a person's approval (follow-up auto-send is **off by default**, see [Safety switches](#safety-switches)).
+- Free-first: free/self-hosted defaults; paid services are opt-in.
+- Secrets never live in the repo; signing fails closed if `AUTH_SECRET` is missing.
 
-## Learn More
+## Stack
 
-To learn more about Next.js, take a look at the following resources:
+Next.js 16 (App Router) · React 19 · TypeScript · Tailwind 4 · PostgreSQL + Prisma 6 · NextAuth v5 (credentials, JWT) · Zod · Nodemailer / imapflow · Vitest. AI is behind a provider interface with automatic failover across Ollama, Groq, Cerebras, Mistral, Hugging Face, Cloudflare Workers AI, Cohere, Gemini, OpenAI and Anthropic.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Getting started
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+**Requirements:** Node 22+, PostgreSQL 14+.
 
-## Deploy on Vercel
+```bash
+npm ci                      # also runs `prisma generate`
+cp .env.example .env        # then fill in the values (see below)
+npx prisma migrate deploy   # apply migrations to your database
+npm run db:seed             # creates the admin user (needs SEED_ADMIN_PASSWORD)
+npm run dev                 # http://localhost:3000
+```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Minimum `.env`: `DATABASE_URL`, `AUTH_SECRET` (`npx auth secret`), and `SEED_ADMIN_PASSWORD` (12+ characters, used once by the seed script and never printed). Everything else is optional; features degrade gracefully when their keys are absent. For AI, the easiest free start is [Ollama](https://ollama.com) with `ollama pull llama3.1`.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Scripts
+
+| Command | Purpose |
+|---|---|
+| `npm run dev` / `build` / `start` | Run, build, serve |
+| `npm run typecheck` | `tsc --noEmit` |
+| `npm run lint` | ESLint |
+| `npm test` | Vitest unit tests |
+| `npm run db:migrate` | Create/apply a dev migration |
+| `npm run db:seed` | Seed admin user, demo CRM data, agent inventory |
+
+CI (`.github/workflows/ci.yml`) runs typecheck, lint, tests, build and a critical-severity dependency audit on every push and pull request.
+
+## Safety switches
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `FOLLOWUP_AUTOSEND_ENABLED` | `false` | Follow-ups are AI-written. Only the exact value `true` lets them send without review. Due follow-ups otherwise stay `SCHEDULED`. |
+
+## Security notes
+
+- Server-side fetches of lead-supplied URLs go through `src/server/security/safe-fetch.ts`: public addresses only (enforced at connect time), per-hop redirect validation, size/time/port limits, and `robots.txt` is honoured.
+- Login is throttled (8 failures per 15 minutes per email) and privileged actions (approve, send, bulk delete, auto-send, login) are recorded in `AuditLog`.
+- Inbox polling never changes message flags on the connected mailbox.
+
+## Deployment
+
+Vercel (auto-deploy from the production branch) + a hosted Postgres such as Neon. Set the same environment variables in the Vercel project. **Apply migrations before or with each deploy:** `npx prisma migrate deploy` against the production `DATABASE_URL`. Automating this in CI is on the roadmap; today it is a manual step.
+
+## What works today
+
+Verified by automated checks (typecheck, lint, 68 unit tests, production build) and by manual runs against a local database: login and throttling, the audit writer, the SSRF-safe fetcher, and the build. The research, outreach and reply pipelines were verified live in earlier development sessions but are **not yet covered by automated tests**.
+
+## Known gaps
+
+- No unsubscribe link/header, bounce handling or suppression list in outbound mail yet.
+- Unmatched inbound mail (bounces, replies from another address) is counted but not stored.
+- Lead scores are stored without their reasoning.
+- No pagination on the leads table; no roles enforced beyond a single admin.
+- Background work uses a home-grown self-chaining runtime; replacement with a durable job runner is planned.
+- 7 high-severity advisories remain in the auth, Prisma and nodemailer dependency chains (no safe in-range fix).
+
+## Documentation
+
+`docs/architecture.md`, `docs/database-schema.md`, `docs/workflows.md`, `docs/agent-system.md`, `docs/research-api.md`, `docs/cost-and-providers.md`, and `docs/implementation-plan.md`. Note: some of these predate the outreach strategist, multi-inbox and job-runtime work and are being brought up to date.

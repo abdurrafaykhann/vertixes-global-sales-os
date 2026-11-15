@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [master, portfolio-v2]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # Placeholders only: nothing in CI connects to a database or sends mail.
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+      AUTH_SECRET: ci-only-secret-not-used-anywhere-else
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install (runs prisma generate via postinstall)
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      # Fails the build only on CRITICAL production advisories. Known remaining
+      # high-severity advisories (auth/prisma/nodemailer chains) are tracked in the
+      # audit report and have no safe upgrade path yet.
+      - name: Dependency audit (critical only)
+        run: npm audit --omit=dev --audit-level=critical

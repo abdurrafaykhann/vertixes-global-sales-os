@@ -1,3 +1,5 @@
+import { safeEqual } from "@/server/security/secrets";
+
 /**
  * Auth for endpoints n8n calls into (not a logged-in dashboard user, so
  * the normal NextAuth session check doesn't apply). Checked against
@@ -11,5 +13,6 @@ export function verifyN8nWebhookSecret(req: Request): boolean {
     req.headers.get("x-vertixes-webhook-secret") ??
     req.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
 
-  return provided === expected;
+  if (!provided) return false;
+  return safeEqual(provided, expected); // constant-time (audit F-13)
 }

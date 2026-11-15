@@ -5,7 +5,6 @@ const db = new PrismaClient();
 
 async function seedAdmin() {
   const email = process.env.SEED_ADMIN_EMAIL ?? "admin@vertixesglobal.com";
-  const password = process.env.SEED_ADMIN_PASSWORD ?? "changeme123";
   const name = process.env.SEED_ADMIN_NAME ?? "Rafay";
 
   const existing = await db.user.findUnique({ where: { email } });
@@ -14,15 +13,21 @@ async function seedAdmin() {
     return existing;
   }
 
-  const passwordHash = await bcrypt.hash(password, 10);
+  // Audit F-22: no built-in default password. The admin password must be supplied
+  // explicitly, and is never echoed back to the console.
+  const password = process.env.SEED_ADMIN_PASSWORD;
+  if (!password || password.length < 12) {
+    throw new Error(
+      "SEED_ADMIN_PASSWORD must be set to a password of at least 12 characters to create the admin user.",
+    );
+  }
+
+  const passwordHash = await bcrypt.hash(password, 12);
   const user = await db.user.create({
     data: { email, name, passwordHash, role: "ADMIN" },
   });
 
-  console.log(`Seeded admin user: ${email} / ${password}`);
-  console.log(
-    "Set SEED_ADMIN_EMAIL / SEED_ADMIN_PASSWORD env vars before seeding in a real environment.",
-  );
+  console.log(`Seeded admin user: ${email}`);
   return user;
 }
 

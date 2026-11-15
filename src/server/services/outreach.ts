@@ -441,6 +441,7 @@ export async function runDueFollowUps() {
   let sent = 0;
   let stopped = 0;
   let failed = 0;
+  let skippedAutoSendOff = 0;
 
   for (const fu of due) {
     if (fu.outreach.status !== "SENT" || STOP_FOLLOWUP_STATUSES.has(fu.outreach.lead.status)) {
@@ -465,6 +466,14 @@ export async function runDueFollowUps() {
       });
       stopped++;
       continue;
+    }
+
+    // M0 safety gate (audit F-01): a follow-up is AI-written AND sent in one step with
+    // no human review, which breaks the "authorize before sending" rule. Until the
+    // review-queue flow ships (M6), unreviewed auto-send is OFF unless explicitly enabled.
+    if (!isFollowUpAutoSendEnabled()) {
+      skippedAutoSendOff++;
+      continue; // leave SCHEDULED
     }
 
     const usingAccounts = await hasAnyEmailAccounts();
@@ -525,6 +534,14 @@ export async function runDueFollowUps() {
     }
   }
 
-  return { processed: due.length, sent, stopped, failed };
+  return { processed: due.length, sent, stopped, failed, skippedAutoSendOff };
+}
+
+/**
+ * Unreviewed follow-up auto-send is opt-in. Only the literal string "true" enables it,
+ * so an unset, empty or mistyped value fails closed.
+ */
+export function isFollowUpAutoSendEnabled(): boolean {
+  return process.env.FOLLOWUP_AUTOSEND_ENABLED === "true";
 }
 

@@ -1,4 +1,4 @@
-import crypto from "node:crypto";
+import { hmacHex, verifyHmacToken } from "@/server/security/secrets";
 import { after } from "next/server";
 import { db } from "@/server/db";
 import type { BackgroundJobKind, Prisma } from "@prisma/client";
@@ -60,16 +60,11 @@ interface JobResultEntry {
 }
 
 function signJob(jobId: string): string {
-  const secret = process.env.AUTH_SECRET ?? "dev-fallback-secret";
-  return crypto.createHmac("sha256", secret).update(jobId).digest("hex");
+  return hmacHex(jobId); // throws if AUTH_SECRET is unset — no literal fallback (audit F-13)
 }
 
 export function verifyJobToken(jobId: string, token: string | null): boolean {
-  if (!token) return false;
-  const expected = signJob(jobId);
-  const a = Buffer.from(token);
-  const b = Buffer.from(expected);
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
+  return verifyHmacToken(jobId, token);
 }
 
 /**

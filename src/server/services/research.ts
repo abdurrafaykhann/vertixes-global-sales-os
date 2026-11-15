@@ -1,4 +1,4 @@
-import crypto from "node:crypto";
+import { hmacHex, verifyHmacToken } from "@/server/security/secrets";
 import { db } from "@/server/db";
 import * as cheerio from "cheerio";
 import { getAIProvider } from "@/server/providers/get-ai-provider";
@@ -36,16 +36,11 @@ const MAX_PAGE_TEXT_CHARS = 6000;
 // shared — that code is already proven live and this keeps changes to
 // it at zero risk.
 function signResearchContinue(jobId: string): string {
-  const secret = process.env.AUTH_SECRET ?? "dev-fallback-secret";
-  return crypto.createHmac("sha256", secret).update(`research:${jobId}`).digest("hex");
+  return hmacHex(`research:${jobId}`); // throws if AUTH_SECRET is unset — no literal fallback (audit F-13)
 }
 
 export function verifyResearchContinueToken(jobId: string, token: string | null): boolean {
-  if (!token) return false;
-  const expected = signResearchContinue(jobId);
-  const a = Buffer.from(token);
-  const b = Buffer.from(expected);
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
+  return verifyHmacToken(`research:${jobId}`, token);
 }
 
 /**

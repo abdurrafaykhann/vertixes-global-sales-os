@@ -3,6 +3,9 @@ import { simpleParser } from "mailparser";
 import type { EmailInboxProvider, InboundEmail } from "./email-inbox-provider";
 import { EmailInboxProviderNotConfiguredError } from "./email-inbox-provider";
 
+const INBOX_LOOKBACK_DAYS = 30;
+const INBOX_MAX_MESSAGES_PER_POLL = 200;
+
 export interface ImapConfig {
   host: string;
   port?: number;
@@ -59,9 +62,15 @@ export class ImapInboxProvider implements EmailInboxProvider {
     try {
       const lock = await client.getMailboxLock("INBOX");
       try {
-        const uids = await client.search({ seen: false });
-        if (uids && uids.length > 0) {
-          for await (const msg of client.fetch(uids, { source: true, uid: true })) {
+        // Audit F-02: this mailbox may be the owner's real inbox. We must NEVER change
+        // flags on mail we don't own, so there is no "mark as seen" step. Re-reads are
+        // harmless because processing is idempotent on Message.externalMessageId; the
+        // window and cap below keep each poll bounded.
+        const since = new Date(Date.now() - INBOX_LOOKBACK_DAYS * 24 * 60 * 60 * 1000);
+        const found = await client.search({ seen: false, since }, { uid: true });
+        const uids = found ? found.slice(-INBOX_MAX_MESSAGES_PER_POLL) : [];
+        if (uids.length > 0) {
+          for await (const msg of client.fetch(uids, { source: true, uid: true }, { uid: true })) {
             if (!msg.source) continue;
             const parsed = await simpleParser(msg.source);
             const fromEmail = parsed.from?.value?.[0]?.address;
@@ -75,8 +84,6 @@ export class ImapInboxProvider implements EmailInboxProvider {
               receivedAt: parsed.date ?? new Date(),
             });
           }
-          // Mark processed messages seen so the next check doesn't re-read them.
-          await client.messageFlagsAdd(uids, ["\\Seen"], { uid: true });
         }
       } finally {
         lock.release();

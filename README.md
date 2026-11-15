@@ -73,13 +73,27 @@ Vercel (auto-deploy from the production branch) + a hosted Postgres such as Neon
 
 ## What works today
 
-Verified by automated checks (typecheck, lint, 68 unit tests, production build) and by manual runs against a local database: login and throttling, the audit writer, the SSRF-safe fetcher, and the build. The research, outreach and reply pipelines were verified live in earlier development sessions but are **not yet covered by automated tests**.
+Verified by automated checks (typecheck, lint, 131 unit tests, production build) and by manual runs against a local database: login and throttling, the audit writer, the SSRF-safe fetcher, SendGate with a capturing mail provider (blocks, footer, headers, unsubscribe loop), provenance recording, AI run recording, and the lead page. The research, outreach and reply pipelines were verified live in earlier development sessions but are **not yet covered by end-to-end automated tests**; the research grounding check is unit-tested but has not yet been exercised by a live AI research run.
+
+## Email compliance
+
+Outreach and follow-up emails are sent only through `SendGate` (`src/server/services/send-gate.ts`), which blocks a message unless **all** of these hold: the address is valid; it is not on the do-not-contact list (address or domain); nobody at the company has unsubscribed; a person approved it (follow-ups also need `FOLLOWUP_AUTOSEND_ENABLED=true` to go unreviewed); and your sender identity and postal address are configured.
+
+Set `COMPLIANCE_SENDER_NAME` and `COMPLIANCE_POSTAL_ADDRESS` (see `.env.example`). Every outreach email then carries that identity, the address, an unsubscribe link, and RFC 8058 one-click `List-Unsubscribe` headers. Until both are set, outreach is **blocked, not sent with placeholders**. Set `APP_URL` to your public URL so the unsubscribe links work from a recipient's inbox. Unsubscribe links are signed with `AUTH_SECRET`; opening one only shows a confirmation, and the recipient must confirm. Inbound replies classified as unsubscribe also add a suppression entry (removable if the classifier was wrong).
+
+Compliance requirements differ by country and change over time. This software provides the mechanisms; confirm what applies to your markets.
+
+## Data integrity
+
+- **Provenance:** each contact field records where it came from: `VERIFIED` (read literally from the company's own page, with the URL), `UNVERIFIED` (CSV, provider, manual entry, AI inference), or `UNAVAILABLE` (searched, not found). The lead page shows this per contact; data from before tracking shows "Source not recorded".
+- **Research grounding:** AI-cited evidence is checked against the pages actually fetched. A cited URL that was never retrieved is dropped, weak support is flagged, confidence is capped, and the statement is labelled. This is a lexical check; it can't prove a claim true.
+- **AI usage:** every AI provider attempt (success and failure) is recorded; `GET /api/ai/usage` shows per-provider runs, failures, tokens and the last error, so quota exhaustion is visible.
 
 ## Known gaps
 
-- No unsubscribe link/header, bounce handling or suppression list in outbound mail yet.
+- No bounce handling yet (a hard bounce doesn't automatically suppress the address).
 - Unmatched inbound mail (bounces, replies from another address) is counted but not stored.
-- Lead scores are stored without their reasoning.
+- Lead scores are stored without their reasoning (planned with the scoring rework).
 - No pagination on the leads table; no roles enforced beyond a single admin.
 - Background work uses a home-grown self-chaining runtime; replacement with a durable job runner is planned.
 - 7 high-severity advisories remain in the auth, Prisma and nodemailer dependency chains (no safe in-range fix).

@@ -1,4 +1,5 @@
 import { hmacHex, verifyHmacToken } from "@/server/security/secrets";
+import { groundEvidence } from "./grounding";
 import { db } from "@/server/db";
 import * as cheerio from "cheerio";
 import { getAIProvider } from "@/server/providers/get-ai-provider";
@@ -517,13 +518,24 @@ async function runResearchStageA(
     },
   });
 
+  // Model-asserted evidence is validated against the pages actually fetched (audit F-09):
+  // a cited URL we never retrieved is dropped, weak support is flagged, confidence is capped,
+  // and the statement itself is labelled so it can't read as a plain sourced fact.
+  let downgraded = 0;
   for (const s of summary.keyEvidenceStatements) {
+    const grounded = groundEvidence(s, fetchedTexts);
+    if (grounded.status !== "SUPPORTED") downgraded++;
     combinedEvidence.push({
-      statement: s.statement,
-      sourceUrl: s.sourceUrl || null,
-      sourceType: s.sourceUrl ? "WEBSITE_PAGE" : "MANUAL",
-      confidence: s.confidence,
+      statement: grounded.statement,
+      sourceUrl: grounded.sourceUrl,
+      sourceType: grounded.sourceType,
+      confidence: grounded.confidence,
     });
+  }
+  if (downgraded > 0) {
+    console.warn(
+      `[research] ${downgraded}/${summary.keyEvidenceStatements.length} AI evidence statement(s) were not grounded in fetched pages for company ${company.id}.`,
+    );
   }
 
   // Stage B re-fetches these fresh from the DB rather than receiving

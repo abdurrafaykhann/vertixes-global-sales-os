@@ -61,6 +61,7 @@ export class SmtpProvider implements EmailProvider {
       to: message.to,
       subject: message.subject,
       text: message.body,
+      headers: message.headers,
     });
 
     return { messageId: info.messageId };

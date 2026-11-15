@@ -1231,3 +1231,88 @@ model BackgroundJob {
   @@index([status])
   @@index([createdAt])
 }
+
+// ---------------------------------------------------------------------
+// M2 — Integrity & compliance layer
+// ---------------------------------------------------------------------
+
+enum SuppressionReason {
+  UNSUBSCRIBED
+  BOUNCED_HARD
+  COMPLAINT
+  MANUAL
+}
+
+// A suppressed address (or whole domain) must never be emailed again. Exactly one of
+// email / domain is set per row. Values are stored lower-cased. Enforced in SendGate.
+model SuppressionEntry {
+  id        String            @id @default(cuid())
+  email     String?           @unique
+  domain    String?           @unique
+  reason    SuppressionReason
+  source    String
+  note      String?
+  createdAt DateTime          @default(now())
+
+  @@index([createdAt])
+}
+
+enum FactStatus {
+  // Observed directly on an authoritative source (e.g. a mailto: link on the company's own site).
+  VERIFIED
+  // Supplied by a person, a CSV or a data provider and not independently observed.
+  UNVERIFIED
+  // We looked for it and did not find it. Distinct from "never checked" (no row at all).
+  UNAVAILABLE
+}
+
+enum FactMethod {
+  USER_ENTERED
+  CSV_IMPORT
+  PROVIDER_DATA
+  WEBSITE_SCRAPE
+  AI_INFERRED
+}
+
+// Where a single field of a single record came from. Latest state per (entity, field).
+model FieldProvenance {
+  id         String     @id @default(cuid())
+  entityType String
+  entityId   String
+  field      String
+  value      String?
+  status     FactStatus
+  method     FactMethod
+  sourceUrl  String?
+  sourceName String?
+  note       String?
+  checkedAt  DateTime   @default(now())
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
+
+  @@unique([entityType, entityId, field])
+  @@index([entityType, entityId])
+}
+
+enum AiRunStatus {
+  SUCCESS
+  FAILED
+}
+
+// One row per AI provider attempt, so quota exhaustion and failover are visible.
+model AiRun {
+  id               String      @id @default(cuid())
+  task             String
+  provider         String
+  model            String?
+  status           AiRunStatus
+  promptTokens     Int?
+  completionTokens Int?
+  latencyMs        Int
+  error            String?
+  createdAt        DateTime    @default(now())
+
+  @@index([createdAt])
+  @@index([task, createdAt])
+  @@index([provider, createdAt])
+}

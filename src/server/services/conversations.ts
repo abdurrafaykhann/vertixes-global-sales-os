@@ -8,6 +8,8 @@ import { getLatestResearchBundle } from "./research-retrieval";
 import { getConversationSettings, getDailySendUsage, recordDailySendUsage } from "./settings";
 import { logActivity } from "./activity";
 import { audit } from "./audit";
+import { sendViaGate } from "./send-gate";
+import { addSuppression } from "./suppression";
 import { checkOutreachQuality } from "./outreach-quality";
 import {
   replyClassificationResultSchema,
@@ -213,6 +215,14 @@ export async function checkInboxAndClassify() {
         data: { status: "UNSUBSCRIBED" },
       });
       await stopFollowUpsForOutreach(outreach.id, "Contact unsubscribed — never re-contacted.");
+      // Address-level do-not-contact entry, enforced by SendGate (audit F-05). The reply was
+      // AI-classified, so a mistaken entry can be removed from the suppression list by a person.
+      await addSuppression({
+        email: email.fromEmail,
+        reason: "UNSUBSCRIBED",
+        source: "reply-classified",
+        note: `Inbound reply classified UNSUBSCRIBE (${classification.confidence}% confidence).`,
+      }).catch((err) => console.error("[suppression] could not record unsubscribe:", err instanceof Error ? err.message : err));
     } else if (mustEscalate) {
       const reason = legalHit
         ? `Legal-topic keyword matched: "${legalHit}".`
@@ -312,10 +322,13 @@ export async function approveAndSendResponse(messageId: string, userId: string, 
       : `Re: ${inboundMessage.subject}`
     : "Re: your message";
 
-  await emailProvider.send({
+  await sendViaGate({
+    kind: "REPLY",
     to: conversation.contact.email,
-    subject: replySubject,
-    body,
+    companyId: conversation.companyId,
+    approvedByUserId: userId,
+    provider: emailProvider,
+    message: { to: conversation.contact.email, subject: replySubject, body },
   });
 
   const sentAt = new Date();

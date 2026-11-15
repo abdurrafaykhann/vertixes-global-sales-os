@@ -2,6 +2,8 @@ export interface EmailMessage {
   to: string;
   subject: string;
   body: string;
+  /** Extra RFC 5322 headers (e.g. List-Unsubscribe). Added by SendGate, not by callers. */
+  headers?: Record<string, string>;
 }
 
 export interface EmailSendResult {

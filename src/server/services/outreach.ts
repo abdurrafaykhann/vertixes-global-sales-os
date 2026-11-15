@@ -8,6 +8,8 @@ import { getLatestResearchBundle } from "./research-retrieval";
 import { checkOutreachQuality, type QualityCheckResult } from "./outreach-quality";
 import { logActivity } from "./activity";
 import { audit } from "./audit";
+import { isFollowUpAutoSendEnabled } from "./safety-switches";
+import { assertCanSend, evaluateGate, sendViaGate } from "./send-gate";
 import {
   getDailySendUsage,
   recordDailySendUsage,
@@ -262,6 +264,17 @@ export async function approveAndSendOutreach(id: string, userId: string) {
   );
   if (!quality.passed) throw new OutreachQualityError(quality);
 
+  // SendGate pre-flight BEFORE any state change: a suppressed recipient or missing
+  // compliance config must not leave the draft stuck in APPROVED (audit F-05).
+  if (outreach.contact?.email) {
+    await assertCanSend({
+      kind: "OUTREACH",
+      to: outreach.contact.email,
+      companyId: outreach.companyId,
+      approvedByUserId: userId,
+    });
+  }
+
   await db.outreach.update({
     where: { id },
     data: { status: "APPROVED", approvedById: userId, approvedAt: new Date() },
@@ -303,7 +316,14 @@ export async function approveAndSendOutreach(id: string, userId: string) {
   }
 
   try {
-    await emailProvider.send({ to: outreach.contact.email, subject: outreach.subject, body: outreach.body });
+    await sendViaGate({
+      kind: "OUTREACH",
+      to: outreach.contact.email,
+      companyId: outreach.companyId,
+      approvedByUserId: userId,
+      provider: emailProvider,
+      message: { to: outreach.contact.email, subject: outreach.subject, body: outreach.body },
+    });
   } catch (err) {
     await db.outreach.update({
       where: { id },
@@ -493,6 +513,27 @@ export async function runDueFollowUps() {
       continue; // leave SCHEDULED
     }
 
+    // Gate pre-flight (suppression, compliance config, approval rule). Permanent blocks
+    // stop the follow-up; a fixable config gap leaves it SCHEDULED to retry later.
+    if (fu.outreach.contact?.email) {
+      const decision = await evaluateGate({
+        kind: "FOLLOWUP",
+        to: fu.outreach.contact.email,
+        companyId: fu.outreach.companyId,
+        approvedByUserId: null,
+      });
+      if (!decision.allowed) {
+        if (decision.code === "SUPPRESSED" || decision.code === "COMPANY_UNSUBSCRIBED") {
+          await db.followUp.update({
+            where: { id: fu.id },
+            data: { status: "STOPPED", stoppedReason: decision.reason },
+          });
+          stopped++;
+        }
+        continue;
+      }
+    }
+
     const usingAccounts = await hasAnyEmailAccounts();
     if (!usingAccounts) {
       const { remaining } = await getDailySendUsage();
@@ -523,7 +564,14 @@ export async function runDueFollowUps() {
       const { provider: emailProvider, accountId } = await pickEmailProviderForSend();
       if (!emailProvider.isConfigured()) throw new EmailProviderNotConfiguredError();
 
-      await emailProvider.send({ to: fu.outreach.contact.email, subject: draft.subject, body: draft.body });
+      await sendViaGate({
+        kind: "FOLLOWUP",
+        to: fu.outreach.contact.email,
+        companyId: fu.outreach.companyId,
+        approvedByUserId: null, // unreviewed: the gate itself requires FOLLOWUP_AUTOSEND_ENABLED
+        provider: emailProvider,
+        message: { to: fu.outreach.contact.email, subject: draft.subject, body: draft.body },
+      });
 
       await db.followUp.update({
         where: { id: fu.id },
@@ -561,11 +609,5 @@ export async function runDueFollowUps() {
   return { processed: due.length, sent, stopped, failed, skippedAutoSendOff };
 }
 
-/**
- * Unreviewed follow-up auto-send is opt-in. Only the literal string "true" enables it,
- * so an unset, empty or mistyped value fails closed.
- */
-export function isFollowUpAutoSendEnabled(): boolean {
-  return process.env.FOLLOWUP_AUTOSEND_ENABLED === "true";
-}
+export { isFollowUpAutoSendEnabled };
 

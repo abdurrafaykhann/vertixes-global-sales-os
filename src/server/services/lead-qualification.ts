@@ -2,6 +2,7 @@ import { db } from "@/server/db";
 import { getAIProvider } from "@/server/providers/get-ai-provider";
 import { leadQualificationResultSchema } from "@/lib/validation/lead-qualification";
 import { logActivity } from "./activity";
+import { inferredDescriptor, recordFact } from "./provenance";
 
 function pickContact<T extends { email: string | null }>(contacts: T[]): T | undefined {
   return contacts.find((c) => c.email) ?? contacts[0];
@@ -79,6 +80,14 @@ export async function qualifyLead(leadId: string) {
     await db.contact.update({
       where: { id: contact.id },
       data: { seniority: contactSeniority, seniorityReasoning: result.contactSeniorityReasoning },
+    });
+    // AI-assessed from name/job title only — recorded as an unverified inference, never a fact (audit F-07).
+    await recordFact({
+      entityType: "Contact",
+      entityId: contact.id,
+      field: "seniority",
+      value: contactSeniority,
+      ...inferredDescriptor(result.contactSeniorityReasoning ?? null),
     });
   }
 

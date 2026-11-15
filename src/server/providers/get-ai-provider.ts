@@ -9,6 +9,7 @@ import { CohereProvider } from "./cohere-provider";
 import { GeminiProvider } from "./gemini-provider";
 import { OpenAIProvider } from "./openai-provider";
 import { AnthropicProvider } from "./anthropic-provider";
+import { instrumentProvider } from "@/server/services/ai-runs";
 
 export class NoAIProviderConfiguredError extends Error {
   constructor() {
@@ -75,16 +76,16 @@ class FallbackAIProvider implements AIProvider {
 export async function getAIProvider(): Promise<AIProvider> {
   const explicit = process.env.AI_PROVIDER?.toLowerCase();
 
-  if (explicit === "ollama") return new OllamaProvider();
-  if (explicit === "groq") return new GroqProvider();
-  if (explicit === "cerebras") return new CerebrasProvider();
-  if (explicit === "mistral") return new MistralProvider();
-  if (explicit === "huggingface") return new HuggingFaceProvider();
-  if (explicit === "cloudflare") return new CloudflareProvider();
-  if (explicit === "cohere") return new CohereProvider();
-  if (explicit === "gemini") return new GeminiProvider();
-  if (explicit === "openai") return new OpenAIProvider();
-  if (explicit === "anthropic") return new AnthropicProvider();
+  if (explicit === "ollama") return instrumentProvider(new OllamaProvider());
+  if (explicit === "groq") return instrumentProvider(new GroqProvider());
+  if (explicit === "cerebras") return instrumentProvider(new CerebrasProvider());
+  if (explicit === "mistral") return instrumentProvider(new MistralProvider());
+  if (explicit === "huggingface") return instrumentProvider(new HuggingFaceProvider());
+  if (explicit === "cloudflare") return instrumentProvider(new CloudflareProvider());
+  if (explicit === "cohere") return instrumentProvider(new CohereProvider());
+  if (explicit === "gemini") return instrumentProvider(new GeminiProvider());
+  if (explicit === "openai") return instrumentProvider(new OpenAIProvider());
+  if (explicit === "anthropic") return instrumentProvider(new AnthropicProvider());
 
   const candidates: AIProvider[] = [];
 
@@ -119,6 +120,7 @@ export async function getAIProvider(): Promise<AIProvider> {
   if (anthropic.isConfigured()) candidates.push(anthropic);
 
   if (candidates.length === 0) throw new NoAIProviderConfiguredError();
-  if (candidates.length === 1) return candidates[0];
-  return new FallbackAIProvider(candidates);
+  const instrumented = candidates.map(instrumentProvider);
+  if (instrumented.length === 1) return instrumented[0];
+  return new FallbackAIProvider(instrumented);
 }

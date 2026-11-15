@@ -8,6 +8,7 @@ import { OutreachPanel } from "./outreach-panel";
 import { WebsiteConceptPanel } from "./website-concept-panel";
 import { getCalBookingUrl } from "@/server/services/cal-integration";
 import { db } from "@/server/db";
+import { ProvenanceBadge } from "@/components/provenance-badge";
 
 function formatActivityType(type: string) {
   return type.replaceAll("_", " ").toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
@@ -25,6 +26,11 @@ export default async function LeadDetailPage({
   const { company } = lead;
   const calBookingUrl = getCalBookingUrl();
   const meetings = await db.meeting.findMany({ where: { leadId: lead.id }, orderBy: { createdAt: "desc" } });
+  const facts = await db.fieldProvenance.findMany({
+    where: { entityType: "Contact", entityId: { in: company.contacts.map((c) => c.id) } },
+  });
+  const factFor = (contactId: string, field: string) =>
+    facts.find((f) => f.entityId === contactId && f.field === field) ?? null;
 
   return (
     <div className="flex flex-col gap-6 p-8 max-w-4xl mx-auto">
@@ -116,11 +122,14 @@ export default async function LeadDetailPage({
         ) : (
           <ul className="flex flex-col gap-2">
             {company.contacts.map((c) => (
-              <li key={c.id} className="text-sm flex justify-between">
+              <li key={c.id} className="text-sm flex justify-between gap-4">
                 <span>
                   {c.name} {c.jobTitle && <span className="text-muted">· {c.jobTitle}</span>}
                 </span>
-                <span className="text-muted">{c.email ?? "—"}</span>
+                <span className="flex flex-col items-end gap-0.5">
+                  <span className="text-muted">{c.email ?? "No email on file"}</span>
+                  <ProvenanceBadge fact={factFor(c.id, "email")} />
+                </span>
               </li>
             ))}
           </ul>

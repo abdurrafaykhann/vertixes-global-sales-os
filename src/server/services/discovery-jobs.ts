@@ -1,7 +1,8 @@
 import { db } from "@/server/db";
 import type { Prisma } from "@prisma/client";
 import type { DiscoveryCandidate } from "@/lib/validation/discovery";
-import { ingestLead, buildLeadIngestionIndex } from "./lead-ingestion";
+import { ingestLead, buildLeadIngestionIndex, type IngestContactInput } from "./lead-ingestion";
+import { scrapedDescriptor, unavailableDescriptor } from "./provenance";
 import { logActivity } from "./activity";
 import { scrapeContactInfo } from "./contact-scraper";
 
@@ -68,19 +69,51 @@ export interface IngestBatchResult {
  * beyond what's literally on the page. Runs across the whole batch in
  * parallel since each fetch is independent and short-timeout.
  */
+// What OUR scraper (not the external payload) found, and where. Held out-of-band so an
+// external discovery payload can never assert its own provenance (audit F-07).
+interface ScrapeInfo {
+  sourceUrl: string;
+  email: boolean;
+  phone: boolean;
+  /** The page was fetched and searched but had no email — recorded as "not found", not blank. */
+  emailNotFound: boolean;
+}
+const scrapeInfo = new WeakMap<DiscoveryCandidate, ScrapeInfo>();
+
 async function enrichMissingContacts(candidates: DiscoveryCandidate[]): Promise<DiscoveryCandidate[]> {
   return Promise.all(
     candidates.map(async (c) => {
       if ((c.email && c.phone) || !c.website) return c;
       const scraped = await scrapeContactInfo(c.website);
       if (!scraped.email && !scraped.phone) return c;
-      return {
+      const enriched = {
         ...c,
         email: c.email ?? scraped.email,
         phone: c.phone ?? scraped.phone,
       };
+      if (scraped.sourceUrl) {
+        scrapeInfo.set(enriched, {
+          sourceUrl: scraped.sourceUrl,
+          email: !c.email && Boolean(scraped.email),
+          phone: !c.phone && Boolean(scraped.phone),
+          emailNotFound: !c.email && !scraped.email && scraped.searched,
+        });
+      }
+      return enriched;
     }),
   );
+}
+
+function provenanceFromScrape(c: DiscoveryCandidate): IngestContactInput["provenance"] {
+  const info = scrapeInfo.get(c);
+  if (!info) return undefined;
+  return {
+    ...(info.email ? { email: scrapedDescriptor(info.sourceUrl) } : {}),
+    ...(info.phone ? { phone: scrapedDescriptor(info.sourceUrl) } : {}),
+    ...(info.emailNotFound
+      ? { email: unavailableDescriptor(info.sourceUrl, "Searched the homepage for a mailto: link; none found.") }
+      : {}),
+  };
 }
 
 /**
@@ -142,6 +175,7 @@ export async function ingestDiscoveryBatch(input: {
                 email: c.email ?? undefined,
                 phone: c.phone ?? undefined,
                 linkedinUrl: c.linkedin ?? undefined,
+                provenance: provenanceFromScrape(c),
               }
             : undefined,
         campaignId: input.campaignId ?? undefined,

@@ -2,6 +2,7 @@ import { db } from "@/server/db";
 import type { Company, Contact, LeadSourceType } from "@prisma/client";
 import { normalizeDomain, normalizeEmail } from "@/lib/normalize";
 import { logActivity } from "./activity";
+import { defaultDescriptor, recordFact, type FactDescriptor } from "./provenance";
 
 /**
  * The single ingestion entrypoint for every lead source — manual entry,
@@ -29,6 +30,37 @@ export interface IngestContactInput {
   linkedinUrl?: string;
   facebookUrl?: string;
   instagramUrl?: string;
+  /**
+   * Per-field provenance overriding the source default (e.g. an email read from the
+   * company's own website). INTERNAL: set only by our own code — never populated from
+   * an external payload, or a caller could mark its own data VERIFIED.
+   */
+  provenance?: Partial<Record<ContactFactField, FactDescriptor>>;
+}
+
+const CONTACT_FACT_FIELDS = ["email", "phone", "jobTitle", "linkedinUrl", "facebookUrl", "instagramUrl"] as const;
+export type ContactFactField = (typeof CONTACT_FACT_FIELDS)[number];
+
+/** Records where each supplied contact field came from (audit F-07). `only` limits it to newly-filled fields. */
+async function recordContactFacts(
+  contactId: string,
+  c: IngestContactInput,
+  sourceType: LeadSourceType,
+  sourceName: string | undefined,
+  only?: Set<ContactFactField>,
+): Promise<void> {
+  const base = defaultDescriptor(sourceType, sourceName);
+  for (const field of CONTACT_FACT_FIELDS) {
+    if (only && !only.has(field)) continue;
+    const raw = c[field];
+    const override = c.provenance?.[field];
+    const value = raw ? (field === "email" ? normalizeEmail(raw) : raw) : null;
+    if (value) {
+      await recordFact({ entityType: "Contact", entityId: contactId, field, value, ...(override ?? base) });
+    } else if (override?.status === "UNAVAILABLE") {
+      await recordFact({ entityType: "Contact", entityId: contactId, field, value: null, ...override });
+    }
+  }
 }
 
 export interface IngestLeadInput {
@@ -192,6 +224,13 @@ export async function ingestLead(input: IngestLeadInput): Promise<IngestResult> 
             instagramUrl: existingContact.instagramUrl ?? input.contact.instagramUrl ?? undefined,
           },
         });
+        // Only fields that were blank and are now filled have a new source to record.
+        const filled = new Set<ContactFactField>(
+          CONTACT_FACT_FIELDS.filter((f) => f !== "email" && !existingContact[f] && Boolean(input.contact?.[f])),
+        );
+        if (filled.size > 0) {
+          await recordContactFacts(existingContact.id, input.contact, input.sourceType, input.sourceName, filled);
+        }
       }
     } else {
       const contact = await db.contact.create({
@@ -210,6 +249,7 @@ export async function ingestLead(input: IngestLeadInput): Promise<IngestResult> 
         },
       });
       contactId = contact.id;
+      await recordContactFacts(contact.id, input.contact, input.sourceType, input.sourceName);
       if (index) {
         const email = normalizeEmail(contact.email);
         if (email) index.contactsByEmail.set(email, contact);

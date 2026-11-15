@@ -2,8 +2,9 @@ import { db } from "@/server/db";
 import type { CampaignInput } from "@/lib/validation/crm";
 import { logActivity } from "./activity";
 import { getLeadProvider } from "@/server/providers/get-lead-provider";
-import { ingestLead } from "./lead-ingestion";
+import { ingestLead, type IngestContactInput } from "./lead-ingestion";
 import { scrapeContactInfo } from "./contact-scraper";
+import { scrapedDescriptor } from "./provenance";
 import { randomUUID } from "crypto";
 import { after } from "next/server";
 
@@ -127,11 +128,20 @@ async function trySynchronousDiscovery(campaign: { id: string; industry: string;
   let filtered = 0;
 
   for (const r of results) {
-    let contact = r.contact;
+    let contact: IngestContactInput | undefined = r.contact;
     if ((!contact?.email && !contact?.phone) && r.company.website) {
       const scraped = await scrapeContactInfo(r.company.website);
       if (scraped.email || scraped.phone) {
-        contact = { ...contact, email: contact?.email ?? scraped.email ?? undefined, phone: contact?.phone ?? scraped.phone ?? undefined };
+        contact = {
+          ...contact,
+          email: contact?.email ?? scraped.email ?? undefined,
+          phone: contact?.phone ?? scraped.phone ?? undefined,
+          // Values read literally from the company's own page are VERIFIED, with that URL (audit F-07).
+          provenance: {
+            ...(scraped.email && scraped.sourceUrl ? { email: scrapedDescriptor(scraped.sourceUrl) } : {}),
+            ...(scraped.phone && scraped.sourceUrl ? { phone: scrapedDescriptor(scraped.sourceUrl) } : {}),
+          },
+        };
       }
     }
 

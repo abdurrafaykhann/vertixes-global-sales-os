@@ -16,6 +16,10 @@ const FETCH_TIMEOUT_MS = 6000;
 export interface ScrapedContact {
   email: string | null;
   phone: string | null;
+  /** The page the values were read from, or null when no page could be fetched. */
+  sourceUrl: string | null;
+  /** True when a page was successfully fetched and searched (so a miss means "not found", not "unreachable"). */
+  searched: boolean;
 }
 
 function normalizeUrl(website: string): string {
@@ -29,7 +33,7 @@ export async function scrapeContactInfo(website: string): Promise<ScrapedContact
       userAgent: USER_AGENT,
       timeoutMs: FETCH_TIMEOUT_MS,
     });
-    if (!res.ok || res.text === null) return { email: null, phone: null };
+    if (!res.ok || res.text === null) return { email: null, phone: null, sourceUrl: null, searched: false };
 
     const $ = cheerio.load(res.text);
 
@@ -50,8 +54,8 @@ export async function scrapeContactInfo(website: string): Promise<ScrapedContact
       if (number) phone = number;
     });
 
-    return { email, phone };
+    return { email, phone, sourceUrl: res.finalUrl, searched: true };
   } catch {
-    return { email: null, phone: null };
+    return { email: null, phone: null, sourceUrl: null, searched: false };
   }
 }

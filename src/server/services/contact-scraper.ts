@@ -1,4 +1,5 @@
 import * as cheerio from "cheerio";
+import { CRAWLER_USER_AGENT, fetchPublicPage } from "@/server/security/safe-fetch";
 
 /**
  * Extracts a real, on-page email/phone from a company's own website —
@@ -9,7 +10,7 @@ import * as cheerio from "cheerio";
  * unreachable site never blocks the rest of a discovery batch.
  */
 
-const USER_AGENT = "VertixesGlobalResearchBot/1.0 (+internal lead research)";
+const USER_AGENT = CRAWLER_USER_AGENT;
 const FETCH_TIMEOUT_MS = 6000;
 
 export interface ScrapedContact {
@@ -22,19 +23,15 @@ function normalizeUrl(website: string): string {
 }
 
 export async function scrapeContactInfo(website: string): Promise<ScrapedContact> {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
-
   try {
-    const res = await fetch(normalizeUrl(website), {
-      headers: { "User-Agent": USER_AGENT },
-      signal: controller.signal,
-      redirect: "follow",
+    // SSRF-safe + robots.txt-aware (audit F-04): the URL comes from lead data.
+    const res = await fetchPublicPage(normalizeUrl(website), {
+      userAgent: USER_AGENT,
+      timeoutMs: FETCH_TIMEOUT_MS,
     });
-    if (!res.ok) return { email: null, phone: null };
+    if (!res.ok || res.text === null) return { email: null, phone: null };
 
-    const html = await res.text();
-    const $ = cheerio.load(html);
+    const $ = cheerio.load(res.text);
 
     let email: string | null = null;
     let phone: string | null = null;
@@ -56,7 +53,5 @@ export async function scrapeContactInfo(website: string): Promise<ScrapedContact
     return { email, phone };
   } catch {
     return { email: null, phone: null };
-  } finally {
-    clearTimeout(timeout);
   }
 }

@@ -1,4 +1,5 @@
 import * as cheerio from "cheerio";
+import { CRAWLER_USER_AGENT, fetchPublicPage } from "@/server/security/safe-fetch";
 
 /**
  * Fetches and heuristically analyzes a public website. This is a real,
@@ -56,7 +57,7 @@ export interface WebsiteAnalysis {
   methodologyNote: string;
 }
 
-const USER_AGENT = "VertixesGlobalResearchBot/1.0 (+internal lead research)";
+const USER_AGENT = CRAWLER_USER_AGENT;
 const FETCH_TIMEOUT_MS = 8000;
 const TRUST_KEYWORDS = [
   "testimonial",
@@ -88,23 +89,18 @@ const TECH_SIGNATURES: Record<string, string> = {
 };
 
 async function fetchPage(url: string): Promise<FetchedPage> {
-  const started = Date.now();
   try {
-    const res = await fetch(url, {
-      headers: { "User-Agent": USER_AGENT },
-      redirect: "follow",
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    });
-    const html = await res.text();
+    // SSRF-safe + robots.txt-aware (audit F-04): `url` is derived from lead data.
+    const res = await fetchPublicPage(url, { userAgent: USER_AGENT, timeoutMs: FETCH_TIMEOUT_MS });
     return {
       url,
       ok: res.ok,
       status: res.status,
-      httpsUsed: res.url.startsWith("https://"),
-      responseTimeMs: Date.now() - started,
-      byteSize: new TextEncoder().encode(html).length,
-      html: res.ok ? html : null,
-      error: res.ok ? null : `HTTP ${res.status}`,
+      httpsUsed: res.finalUrl.startsWith("https://"),
+      responseTimeMs: res.status === null ? null : res.durationMs,
+      byteSize: res.text === null ? null : new TextEncoder().encode(res.text).length,
+      html: res.ok ? res.text : null,
+      error: res.ok ? null : res.error,
     };
   } catch (err) {
     return {

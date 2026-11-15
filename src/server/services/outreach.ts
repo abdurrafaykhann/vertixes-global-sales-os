@@ -7,6 +7,7 @@ import { hasAnyEmailAccounts, recordAccountSend, pickSendingAccount } from "./em
 import { getLatestResearchBundle } from "./research-retrieval";
 import { checkOutreachQuality, type QualityCheckResult } from "./outreach-quality";
 import { logActivity } from "./activity";
+import { audit } from "./audit";
 import {
   getDailySendUsage,
   recordDailySendUsage,
@@ -271,6 +272,14 @@ export async function approveAndSendOutreach(id: string, userId: string) {
     type: "OUTREACH_APPROVED",
     message: `Outreach approved for ${outreach.company.name}.`,
   });
+  await audit({
+    actor: "USER",
+    userId,
+    action: "outreach.approve",
+    entityType: "Outreach",
+    entityId: id,
+    detail: { companyId: outreach.companyId, subject: outreach.subject },
+  });
 
   if (!outreach.contact?.email) {
     throw new Error("Approved, but there is no contact email on file — add one before it can be sent.");
@@ -321,6 +330,14 @@ export async function approveAndSendOutreach(id: string, userId: string) {
     leadId: outreach.leadId,
     type: "OUTREACH_SENT",
     message: `Outreach sent to ${outreach.contact.email} for ${outreach.company.name}.`,
+  });
+  await audit({
+    actor: "USER",
+    userId,
+    action: "outreach.send",
+    entityType: "Outreach",
+    entityId: id,
+    detail: { to: outreach.contact.email, emailAccountId: accountId ?? null, companyId: outreach.companyId },
   });
 
   if (!STOP_FOLLOWUP_STATUSES.has(outreach.lead.status) && outreach.lead.status !== "OUTREACH") {
@@ -519,6 +536,13 @@ export async function runDueFollowUps() {
         leadId: fu.outreach.leadId,
         type: "FOLLOWUP_SENT",
         message: `Follow-up step ${fu.sequenceStep} sent to ${fu.outreach.contact.email} for ${fu.outreach.company.name}.`,
+      });
+      await audit({
+        actor: "SYSTEM",
+        action: "followup.auto_send",
+        entityType: "FollowUp",
+        entityId: fu.id,
+        detail: { to: fu.outreach.contact.email, sequenceStep: fu.sequenceStep, emailAccountId: accountId ?? null },
       });
       sent++;
     } catch (err) {

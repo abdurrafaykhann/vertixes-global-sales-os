@@ -7,6 +7,7 @@ import { hasAnyEmailAccounts, recordAccountSend } from "./email-accounts";
 import { getLatestResearchBundle } from "./research-retrieval";
 import { getConversationSettings, getDailySendUsage, recordDailySendUsage } from "./settings";
 import { logActivity } from "./activity";
+import { audit } from "./audit";
 import { checkOutreachQuality } from "./outreach-quality";
 import {
   replyClassificationResultSchema,
@@ -336,6 +337,19 @@ export async function approveAndSendResponse(messageId: string, userId: string, 
     leadId: conversation.leadId,
     type: "AI_RESPONSE_SENT",
     message: `Response sent to ${conversation.contact.email}.`,
+  });
+  await audit({
+    actor: "USER",
+    userId,
+    action: "reply.send",
+    entityType: "Message",
+    entityId: outboundMessage.id,
+    detail: {
+      inReplyToMessageId: messageId,
+      to: conversation.contact.email,
+      edited: overrideBody !== undefined,
+      emailAccountId: accountId ?? null,
+    },
   });
 
   return outboundMessage;

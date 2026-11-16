@@ -17,7 +17,7 @@ interface QueueEntry {
 const PRIORITY_STYLES: Record<string, string> = {
   HIGH: "bg-danger/10 text-danger",
   MEDIUM: "bg-warning/10 text-warning",
-  LOW: "bg-border text-muted",
+  LOW: "bg-surface text-muted",
 };
 
 const ACTION_LABELS: Record<string, string> = {

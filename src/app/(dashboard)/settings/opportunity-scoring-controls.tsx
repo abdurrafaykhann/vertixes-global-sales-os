@@ -133,7 +133,7 @@ export function OpportunityScoringControls() {
       <button
         onClick={save}
         disabled={saving}
-        className="self-start rounded-md bg-accent text-white text-sm font-medium px-3 py-1.5 disabled:opacity-60"
+        className="self-start rounded-md bg-accent text-accent-foreground text-sm font-medium px-3 py-1.5 disabled:opacity-60"
       >
         {saving ? "Saving..." : "Save"}
       </button>

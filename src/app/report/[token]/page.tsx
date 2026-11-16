@@ -26,7 +26,7 @@ export default async function PublicReportPage({
       <div className="px-6 py-10">
         <ClientReportContentView content={parsed.data} ctaUrl={clientReport.ctaUrl} ctaHref={ctaHref} />
       </div>
-      <footer className="print:hidden text-center text-xs text-muted/60 py-8">
+      <footer className="print:hidden text-center text-xs text-muted py-8">
         Prepared privately for {clientReport.company.name} by Vertixes Global.
       </footer>
     </div>

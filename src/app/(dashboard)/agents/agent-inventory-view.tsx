@@ -7,7 +7,7 @@ import type { AgentRow } from "./agent-type";
 const STATUS_STYLES: Record<string, string> = {
   ACTIVE: "bg-success/10 text-success",
   DRAFT: "bg-warning/10 text-warning",
-  ARCHIVED: "bg-border text-muted",
+  ARCHIVED: "bg-surface text-muted",
 };
 
 function formatPrice(cents: number | null) {

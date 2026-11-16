@@ -151,13 +151,19 @@ export function ImportWizard() {
         {(["upload", "map", "analyze", "confirm", "importing", "results"] as Step[]).map((s, i) => (
           <span key={s} className="flex items-center gap-2">
             <span
+              aria-current={step === s ? "step" : undefined}
+              aria-label={`Step ${i + 1} of 6${step === s ? " (current)" : ""}`}
               className={`rounded-full h-5 w-5 flex items-center justify-center text-[10px] ${
                 step === s ? "bg-accent text-accent-foreground" : "bg-surface text-muted"
               }`}
             >
               {i + 1}
             </span>
-            {i < 5 && <span className="text-border">—</span>}
+            {i < 5 && (
+              <span aria-hidden className="text-border-strong">
+                —
+              </span>
+            )}
           </span>
         ))}
       </div>

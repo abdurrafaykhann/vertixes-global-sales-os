@@ -6,7 +6,7 @@ import type { OutreachReviewData } from "./outreach-review-types";
 const RELEVANCE_STYLES: Record<string, string> = {
   HIGH: "bg-success/10 text-success",
   MEDIUM: "bg-warning/10 text-warning",
-  LOW: "bg-border text-muted",
+  LOW: "bg-surface text-muted",
 };
 
 const ANGLE_LABELS: Record<string, string> = {

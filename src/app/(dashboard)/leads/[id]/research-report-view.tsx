@@ -116,7 +116,7 @@ export function ResearchReportView({ report }: { report: ResearchReportRow }) {
             <h3 className="text-xs font-medium uppercase tracking-wider text-muted mb-1">
               Unknown / Could Not Determine
             </h3>
-            <ul className="text-sm list-disc list-inside text-muted/80">
+            <ul className="text-sm list-disc list-inside text-muted">
               {report.unknowns.map((u, i) => (
                 <li key={i}>{u}</li>
               ))}
@@ -168,7 +168,7 @@ export function ResearchReportView({ report }: { report: ResearchReportRow }) {
             </div>
           )}
           {audit.methodologyNote && (
-            <p className="text-xs text-muted/70 border-t border-border pt-2">
+            <p className="text-xs text-muted border-t border-border pt-2">
               {audit.methodologyNote}
             </p>
           )}
@@ -211,7 +211,7 @@ export function ResearchReportView({ report }: { report: ResearchReportRow }) {
                 {p.evidence.length > 0 && (
                   <div className="mt-2 flex flex-col gap-1">
                     {p.evidence.map(({ evidence }) => (
-                      <p key={evidence.id} className="text-xs text-muted/80">
+                      <p key={evidence.id} className="text-xs text-muted">
                         Evidence: {evidence.statement}
                         {evidence.sourceUrl && (
                           <>
@@ -259,7 +259,7 @@ export function ResearchReportView({ report }: { report: ResearchReportRow }) {
                 </div>
                 <p className="text-xs text-muted mt-1">{m.reasoning}</p>
                 {m.problem && (
-                  <p className="text-xs text-muted/80 mt-1">
+                  <p className="text-xs text-muted mt-1">
                     Addresses: {m.problem.statement}
                   </p>
                 )}
@@ -323,7 +323,7 @@ export function ResearchReportView({ report }: { report: ResearchReportRow }) {
             </div>
           )}
           {report.salesIntelligence.internalNotes && (
-            <p className="text-xs text-muted/80 border-t border-warning/20 pt-2">
+            <p className="text-xs text-muted border-t border-warning/20 pt-2">
               {report.salesIntelligence.internalNotes}
             </p>
           )}
@@ -339,7 +339,7 @@ export function ResearchReportView({ report }: { report: ResearchReportRow }) {
             {report.evidence.map((e) => (
               <li key={e.id} className="text-xs text-muted flex justify-between gap-3">
                 <span>{e.statement}</span>
-                <span className="shrink-0 text-muted/70">
+                <span className="shrink-0 text-muted">
                   {e.sourceType.replaceAll("_", " ").toLowerCase()} · {e.confidence}%
                   {e.sourceUrl && (
                     <>

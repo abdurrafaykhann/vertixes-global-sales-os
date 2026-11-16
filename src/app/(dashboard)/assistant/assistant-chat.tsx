@@ -293,7 +293,7 @@ export function AssistantChat() {
                 <div className="mt-2 flex gap-2">
                   <button
                     onClick={() => confirmAction(m.id, m.action!, m.matches!)}
-                    className="rounded-md bg-success text-white text-xs font-medium px-3 py-1.5"
+                    className="rounded-md bg-success text-success-foreground text-xs font-medium px-3 py-1.5"
                   >
                     Confirm {ACTION_LABELS[m.action]}
                   </button>

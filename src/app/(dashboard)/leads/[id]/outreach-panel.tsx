@@ -271,7 +271,7 @@ export function OutreachPanel({ leadId }: { leadId: string }) {
                     <button
                       onClick={approveAndSend}
                       disabled={busy}
-                      className="rounded-md bg-success text-white text-xs font-medium px-3 py-1.5 disabled:opacity-60"
+                      className="rounded-md bg-success text-success-foreground text-xs font-medium px-3 py-1.5 disabled:opacity-60"
                     >
                       {busy ? "Sending..." : "Approve & Send"}
                     </button>
@@ -284,7 +284,7 @@ export function OutreachPanel({ leadId }: { leadId: string }) {
               <button
                 onClick={approveAndSend}
                 disabled={busy}
-                className="rounded-md bg-success text-white text-xs font-medium px-3 py-1.5 disabled:opacity-60"
+                className="rounded-md bg-success text-success-foreground text-xs font-medium px-3 py-1.5 disabled:opacity-60"
               >
                 {busy ? "Sending..." : "Retry Send"}
               </button>
@@ -335,7 +335,7 @@ export function OutreachPanel({ leadId }: { leadId: string }) {
             <button
               onClick={reject}
               disabled={busy || !rejectReason.trim()}
-              className="rounded-md bg-danger text-white text-xs font-medium px-3 py-1.5 disabled:opacity-60"
+              className="rounded-md bg-danger text-danger-foreground text-xs font-medium px-3 py-1.5 disabled:opacity-60"
             >
               {busy ? "Rejecting..." : "Reject"}
             </button>

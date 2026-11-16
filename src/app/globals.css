@@ -21,6 +21,8 @@
   --muted: #6b6152;
   --accent: #1e5b57; /* verdigris */
   --accent-foreground: #ffffff;
+  --success-foreground: #ffffff;
+  --danger-foreground: #ffffff;
   --success: #2e6b3e;
   --warning: #85570a;
   --danger: #b3402f;
@@ -38,6 +40,8 @@
     --muted: #a09684;
     --accent: #6fb8ae;
     --accent-foreground: #0e1d1b;
+    --success-foreground: #0e1d1b;
+    --danger-foreground: #0e1d1b;
     --success: #6dbb82;
     --warning: #e0a94a;
     --danger: #e8806f;
@@ -55,6 +59,8 @@
   --muted: #a09684;
   --accent: #6fb8ae;
   --accent-foreground: #0e1d1b;
+  --success-foreground: #0e1d1b;
+  --danger-foreground: #0e1d1b;
   --success: #6dbb82;
   --warning: #e0a94a;
   --danger: #e8806f;
@@ -72,8 +78,10 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
   --color-warning: var(--warning);
   --color-danger: var(--danger);
+  --color-danger-foreground: var(--danger-foreground);
   --color-info: var(--info);
   --font-sans: var(--font-ui);
   --font-mono: var(--font-geist-mono);

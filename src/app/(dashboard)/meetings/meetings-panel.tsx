@@ -26,7 +26,7 @@ const STATUS_STYLES: Record<string, string> = {
   SCHEDULED: "bg-warning/10 text-warning",
   COMPLETED: "bg-success/10 text-success",
   CANCELLED: "bg-danger/10 text-danger",
-  NO_SHOW: "bg-border text-muted",
+  NO_SHOW: "bg-surface text-muted",
 };
 
 export function MeetingsPanel() {

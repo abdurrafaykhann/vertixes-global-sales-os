@@ -35,7 +35,7 @@ const STATUS_STYLES: Record<string, string> = {
   PENDING_APPROVAL: "bg-warning/10 text-warning",
   APPROVED: "bg-accent/10 text-accent",
   PUBLISHED: "bg-success/10 text-success",
-  ARCHIVED: "bg-border text-muted",
+  ARCHIVED: "bg-surface text-muted",
 };
 
 export function ClientReportPanel({ companyId }: { companyId: string }) {
@@ -242,7 +242,7 @@ export function ClientReportPanel({ companyId }: { companyId: string }) {
                 <button
                   onClick={approve}
                   disabled={busy}
-                  className="rounded-md bg-success text-white text-xs font-medium px-3 py-1.5 disabled:opacity-60"
+                  className="rounded-md bg-success text-success-foreground text-xs font-medium px-3 py-1.5 disabled:opacity-60"
                 >
                   Approve
                 </button>

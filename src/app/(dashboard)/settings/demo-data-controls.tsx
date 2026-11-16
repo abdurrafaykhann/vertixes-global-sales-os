@@ -36,7 +36,7 @@ export function DemoDataControls() {
           <button
             onClick={onDelete}
             disabled={busy}
-            className="rounded-md bg-danger text-white text-sm font-medium px-3 py-1.5 disabled:opacity-60"
+            className="rounded-md bg-danger text-danger-foreground text-sm font-medium px-3 py-1.5 disabled:opacity-60"
           >
             {busy ? "Deleting..." : "Confirm delete"}
           </button>

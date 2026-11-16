@@ -15,7 +15,7 @@ const STATUS_STYLES: Record<string, string> = {
   ACTIVE: "bg-accent/10 text-accent",
   ESCALATED: "bg-danger/10 text-danger",
   RESOLVED: "bg-success/10 text-success",
-  UNSUBSCRIBED: "bg-border text-muted",
+  UNSUBSCRIBED: "bg-surface text-muted",
 };
 
 const STATUSES = ["ALL", "ESCALATED", "ACTIVE", "RESOLVED", "UNSUBSCRIBED"] as const;
@@ -201,7 +201,7 @@ export function ConversationsTable() {
                                     <button
                                       onClick={() => sendResponse(m.id)}
                                       disabled={busyId === m.id}
-                                      className="mt-2 rounded-md bg-success text-white text-xs font-medium px-3 py-1.5 disabled:opacity-60"
+                                      className="mt-2 rounded-md bg-success text-success-foreground text-xs font-medium px-3 py-1.5 disabled:opacity-60"
                                     >
                                       {busyId === m.id ? "Sending..." : "Approve & Send"}
                                     </button>

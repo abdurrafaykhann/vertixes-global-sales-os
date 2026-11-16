@@ -8,8 +8,8 @@ const STATUS_STYLES: Record<string, string> = {
   FAILED: "bg-danger/10 text-danger",
   IMPORTING: "bg-warning/10 text-warning",
   VALIDATING: "bg-warning/10 text-warning",
-  QUEUED: "bg-border text-muted",
-  CANCELLED: "bg-border text-muted",
+  QUEUED: "bg-surface text-muted",
+  CANCELLED: "bg-surface text-muted",
 };
 
 export function BatchHistory() {

@@ -31,7 +31,7 @@ export default async function WebsiteConceptPreviewPage({
         className="px-6 py-16 text-center border-b border-border"
         style={palette ? { background: `linear-gradient(135deg, ${palette.primary}22, ${palette.accent}22)` } : undefined}
       >
-        <p className="text-xs uppercase tracking-wide text-muted/70 mb-3">
+        <p className="text-xs uppercase tracking-wide text-muted mb-3">
           A website concept for {concept.company.name} — prepared by Vertixes Global
         </p>
         <h1 className="text-3xl md:text-4xl font-semibold max-w-3xl mx-auto">{concept.headline}</h1>
@@ -41,14 +41,14 @@ export default async function WebsiteConceptPreviewPage({
       <main className="px-6 py-12 max-w-3xl mx-auto space-y-10">
         {concept.redesignPitch && (
           <section>
-            <h2 className="text-sm font-semibold tracking-tight uppercase tracking-wide text-muted/70 mb-2">Why this concept</h2>
+            <h2 className="text-sm font-medium uppercase tracking-wide text-muted mb-2">Why this concept</h2>
             <p className="text-base leading-relaxed">{concept.redesignPitch}</p>
           </section>
         )}
 
         {sections.length > 0 && (
           <section>
-            <h2 className="text-sm font-semibold tracking-tight uppercase tracking-wide text-muted/70 mb-4">Proposed pages & sections</h2>
+            <h2 className="text-sm font-medium uppercase tracking-wide text-muted mb-4">Proposed pages & sections</h2>
             <div className="space-y-4">
               {sections.map((s, i) => (
                 <div key={i} className="border border-border bg-surface-raised rounded-lg p-4">
@@ -63,7 +63,7 @@ export default async function WebsiteConceptPreviewPage({
 
         {concept.styleDirection && (
           <section>
-            <h2 className="text-sm font-semibold tracking-tight uppercase tracking-wide text-muted/70 mb-2">Design direction</h2>
+            <h2 className="text-sm font-medium uppercase tracking-wide text-muted mb-2">Design direction</h2>
             <p className="text-sm leading-relaxed">{concept.styleDirection}</p>
             {palette && (
               <div className="flex gap-3 mt-3">
@@ -79,7 +79,7 @@ export default async function WebsiteConceptPreviewPage({
         )}
       </main>
 
-      <footer className="text-center text-xs text-muted/60 py-8 border-t border-border">
+      <footer className="text-center text-xs text-muted py-8 border-t border-border">
         Prepared privately for {concept.company.name} by Vertixes Global. This is a concept for
         discussion, not a finished design.
       </footer>

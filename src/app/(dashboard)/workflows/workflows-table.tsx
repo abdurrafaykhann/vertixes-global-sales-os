@@ -5,11 +5,11 @@ import Link from "next/link";
 import type { WorkflowRunRow } from "./workflow-type";
 
 const STATUS_STYLES: Record<string, string> = {
-  QUEUED: "bg-border text-muted",
+  QUEUED: "bg-surface text-muted",
   RUNNING: "bg-warning/10 text-warning",
   COMPLETED: "bg-success/10 text-success",
   FAILED: "bg-danger/10 text-danger",
-  CANCELLED: "bg-border text-muted",
+  CANCELLED: "bg-surface text-muted",
 };
 
 export function WorkflowsTable() {

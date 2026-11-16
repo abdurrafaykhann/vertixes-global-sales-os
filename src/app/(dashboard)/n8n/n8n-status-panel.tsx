@@ -12,7 +12,7 @@ interface StatusResponse {
 
 const STATUS_STYLES: Record<string, string> = {
   CONFIGURED: "bg-success/10 text-success",
-  NOT_CONFIGURED: "bg-border text-muted",
+  NOT_CONFIGURED: "bg-surface text-muted",
   ERROR: "bg-danger/10 text-danger",
 };
 

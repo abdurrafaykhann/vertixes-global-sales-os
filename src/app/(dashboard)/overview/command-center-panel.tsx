@@ -134,7 +134,7 @@ export function CommandCenterPanel() {
                 <button
                   onClick={confirmRun}
                   disabled={executing}
-                  className="mt-3 rounded-md bg-success text-white text-xs font-medium px-3 py-1.5 disabled:opacity-60"
+                  className="mt-3 rounded-md bg-success text-success-foreground text-xs font-medium px-3 py-1.5 disabled:opacity-60"
                 >
                   {executing
                     ? "Starting..."

@@ -3,7 +3,7 @@ import type { ClientReportContent } from "@/lib/validation/reports";
 const IMPROVEMENT_STYLES: Record<string, string> = {
   HIGH: "bg-success/10 text-success",
   MEDIUM: "bg-warning/10 text-warning",
-  LOW: "bg-border text-muted",
+  LOW: "bg-surface text-muted",
 };
 
 export function ClientReportContentView({
@@ -192,7 +192,7 @@ export function ClientReportContentView({
             {content.ctaLabel}
           </a>
         ) : (
-          <p className="mt-5 text-xs text-muted/70">
+          <p className="mt-5 text-xs text-muted">
             (Configure CLIENT_REPORT_CTA_URL to enable the call-to-action button)
           </p>
         )}

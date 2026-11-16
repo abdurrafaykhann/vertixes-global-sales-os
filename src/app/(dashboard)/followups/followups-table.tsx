@@ -21,7 +21,7 @@ interface FollowUpRow {
 const STATUS_STYLES: Record<string, string> = {
   SCHEDULED: "bg-accent/10 text-accent",
   SENT: "bg-success/10 text-success",
-  STOPPED: "bg-border text-muted",
+  STOPPED: "bg-surface text-muted",
   FAILED: "bg-danger/10 text-danger",
 };
 

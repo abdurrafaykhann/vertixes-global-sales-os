@@ -136,7 +136,7 @@ export function EmailAccountsControls() {
                     <span className="rounded-full bg-accent/10 text-accent text-[10px] px-2 py-0.5">Default</span>
                   )}
                   {!a.isActive && (
-                    <span className="rounded-full bg-border text-muted text-[10px] px-2 py-0.5">Paused</span>
+                    <span className="rounded-full bg-surface text-muted text-[10px] px-2 py-0.5">Paused</span>
                   )}
                 </div>
                 <div className="flex items-center gap-2 text-xs">

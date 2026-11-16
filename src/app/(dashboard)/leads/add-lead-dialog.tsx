@@ -1,7 +1,20 @@
 "use client";
 
 import { useState } from "react";
+import { Plus } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <label className="flex flex-col gap-1">
+      <span className="text-xs font-medium text-muted">{label}</span>
+      {children}
+    </label>
+  );
+}
+
+/** Popover form. The parent must be `relative`; the panel anchors under its right edge. */
 export function AddLeadDialog({ onCreated }: { onCreated: () => void }) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
@@ -41,63 +54,49 @@ export function AddLeadDialog({ onCreated }: { onCreated: () => void }) {
 
   if (!open) {
     return (
-      <button
-        onClick={() => setOpen(true)}
-        className="rounded-md bg-accent text-accent-foreground text-sm font-medium px-3 py-1.5"
-      >
-        Add Lead
-      </button>
+      <Button variant="primary" onClick={() => setOpen(true)}>
+        <Plus className="h-4 w-4" aria-hidden />
+        Add lead
+      </Button>
     );
   }
 
   return (
-    <form
-      onSubmit={submit}
-      className="absolute right-8 top-16 z-10 w-80 rounded-lg border border-border bg-surface-raised p-4 shadow-lg flex flex-col gap-3"
-    >
-      <div className="text-sm font-medium">Add lead manually</div>
-      <input
-        required
-        placeholder="Company name"
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        className="rounded-md border border-border bg-background px-2.5 py-1.5 text-sm outline-none focus:ring-2 focus:ring-accent"
-      />
-      <input
-        placeholder="Industry"
-        value={industry}
-        onChange={(e) => setIndustry(e.target.value)}
-        className="rounded-md border border-border bg-background px-2.5 py-1.5 text-sm outline-none focus:ring-2 focus:ring-accent"
-      />
-      <input
-        placeholder="Location"
-        value={location}
-        onChange={(e) => setLocation(e.target.value)}
-        className="rounded-md border border-border bg-background px-2.5 py-1.5 text-sm outline-none focus:ring-2 focus:ring-accent"
-      />
-      <input
-        placeholder="Website (optional)"
-        value={website}
-        onChange={(e) => setWebsite(e.target.value)}
-        className="rounded-md border border-border bg-background px-2.5 py-1.5 text-sm outline-none focus:ring-2 focus:ring-accent"
-      />
-      {error && <p className="text-xs text-danger">{error}</p>}
-      <div className="flex gap-2 justify-end">
-        <button
-          type="button"
-          onClick={() => setOpen(false)}
-          className="rounded-md border border-border px-3 py-1.5 text-sm text-muted"
-        >
-          Cancel
-        </button>
-        <button
-          type="submit"
-          disabled={saving}
-          className="rounded-md bg-accent text-accent-foreground text-sm font-medium px-3 py-1.5 disabled:opacity-60"
-        >
-          {saving ? "Adding..." : "Add"}
-        </button>
-      </div>
-    </form>
+    <>
+      <Button variant="primary" aria-expanded onClick={() => setOpen(false)}>
+        <Plus className="h-4 w-4" aria-hidden />
+        Add lead
+      </Button>
+      <form
+        onSubmit={submit}
+        aria-label="Add lead manually"
+        className="absolute right-0 top-full z-20 mt-2 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-3 rounded-lg border border-border bg-surface-raised p-4 shadow-lg"
+      >
+        <div className="text-sm font-semibold tracking-tight">Add lead manually</div>
+        <Field label="Company name">
+          <Input required autoFocus value={name} onChange={(e) => setName(e.target.value)} />
+        </Field>
+        <Field label="Industry">
+          <Input value={industry} onChange={(e) => setIndustry(e.target.value)} />
+        </Field>
+        <Field label="Location">
+          <Input value={location} onChange={(e) => setLocation(e.target.value)} />
+        </Field>
+        <Field label="Website (optional)">
+          <Input value={website} onChange={(e) => setWebsite(e.target.value)} placeholder="example.com" />
+        </Field>
+        {error && (
+          <p role="alert" className="text-xs text-danger">
+            {error}
+          </p>
+        )}
+        <div className="flex justify-end gap-2">
+          <Button onClick={() => setOpen(false)}>Cancel</Button>
+          <Button type="submit" variant="primary" disabled={saving}>
+            {saving ? "Adding…" : "Add lead"}
+          </Button>
+        </div>
+      </form>
+    </>
   );
 }

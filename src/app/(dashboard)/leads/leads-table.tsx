@@ -3,16 +3,24 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { LEAD_STATUS_LABELS, LEAD_STATUS_ORDER, leadStatusLabel } from "@/lib/lead-status";
+import { ArrowDown, ArrowUp, ChevronsUpDown, SearchX, SlidersHorizontal, TriangleAlert, Upload, Users } from "lucide-react";
+import { LEAD_STATUS_LABELS, LEAD_STATUS_ORDER, leadStatusLabel, leadStatusTone } from "@/lib/lead-status";
+import { cn } from "@/lib/cn";
+import { Badge, type BadgeTone } from "@/components/ui/badge";
+import { Button, buttonClasses } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Input, Select } from "@/components/ui/input";
+import { PageHeader } from "@/components/ui/page-header";
+import { Skeleton } from "@/components/ui/skeleton";
 import { AddLeadDialog } from "./add-lead-dialog";
 import type { LeadRow } from "./lead-type";
 
 type SortBy = "createdAt" | "leadScore" | "aiOpportunityScore" | "websiteScore";
 
-const SENIORITY_STYLES: Record<string, string> = {
-  DECISION_MAKER: "bg-success/10 text-success",
-  TEAM_MEMBER: "bg-accent/10 text-accent",
-  UNKNOWN: "bg-border text-muted",
+const SENIORITY_TONE: Record<string, BadgeTone> = {
+  DECISION_MAKER: "success",
+  TEAM_MEMBER: "info",
+  UNKNOWN: "neutral",
 };
 const SENIORITY_LABELS: Record<string, string> = {
   DECISION_MAKER: "Decision maker",
@@ -20,18 +28,87 @@ const SENIORITY_LABELS: Record<string, string> = {
   UNKNOWN: "Unknown",
 };
 
-const WEBSITE_OPP_STYLES: Record<string, string> = {
-  HIGH: "bg-danger/10 text-danger",
-  MEDIUM: "bg-warning/10 text-warning",
-  LOW: "bg-accent/10 text-accent",
-  NONE: "bg-border text-muted",
-};
-const WEBSITE_OPP_LABELS: Record<string, string> = {
-  HIGH: "High",
-  MEDIUM: "Medium",
-  LOW: "Low",
-  NONE: "None",
-};
+// A poor website is a *sales opportunity*, so a high tier is the interesting one — not an alarm.
+const WEBSITE_OPP_TONE: Record<string, BadgeTone> = { HIGH: "accent", MEDIUM: "info", LOW: "neutral", NONE: "neutral" };
+const WEBSITE_OPP_LABELS: Record<string, string> = { HIGH: "High", MEDIUM: "Medium", LOW: "Low", NONE: "None" };
+
+const SOURCE_LABEL: Record<LeadRow["sourceType"], string> = { CSV: "CSV import", N8N: "Discovery", MANUAL: "Manual" };
+
+function ScoreCell({ value }: { value: number | null }) {
+  if (value === null) return <span className="text-muted">—</span>;
+  return (
+    <div className="flex items-center gap-2">
+      <span className="w-7 text-right text-[13px] font-medium tabular-nums">{value}</span>
+      <div className="h-1.5 w-14 overflow-hidden rounded-full bg-surface" aria-hidden>
+        <div className="h-full rounded-full bg-accent" style={{ width: `${Math.max(0, Math.min(100, value))}%` }} />
+      </div>
+    </div>
+  );
+}
+
+function SocialLinks({ contact }: { contact: LeadRow["company"]["contacts"][number] | undefined }) {
+  const links = [
+    { href: contact?.linkedinUrl, label: "LinkedIn", short: "in" },
+    { href: contact?.facebookUrl, label: "Facebook", short: "fb" },
+    { href: contact?.instagramUrl, label: "Instagram", short: "ig" },
+  ].filter((l): l is { href: string; label: string; short: string } => Boolean(l.href));
+
+  if (links.length === 0) return null;
+  return (
+    <div className="mt-1 flex gap-1">
+      {links.map((l) => (
+        <a
+          key={l.label}
+          href={l.href}
+          target="_blank"
+          rel="noreferrer noopener"
+          aria-label={`${l.label} profile (opens in a new tab)`}
+          title={l.label}
+          className="rounded border border-border-strong px-1.5 py-0.5 font-mono text-[11px] text-muted hover:border-accent hover:text-accent"
+        >
+          {l.short}
+        </a>
+      ))}
+    </div>
+  );
+}
+
+function SortHeader({
+  label,
+  column,
+  sortBy,
+  sortDir,
+  onSort,
+  className,
+}: {
+  label: string;
+  column: SortBy;
+  sortBy: SortBy;
+  sortDir: "asc" | "desc";
+  onSort: (c: SortBy) => void;
+  className?: string;
+}) {
+  const active = sortBy === column;
+  const Icon = !active ? ChevronsUpDown : sortDir === "asc" ? ArrowUp : ArrowDown;
+  return (
+    <th
+      scope="col"
+      aria-sort={active ? (sortDir === "asc" ? "ascending" : "descending") : "none"}
+      className={cn("px-3 py-2.5 text-left font-medium", className)}
+    >
+      <button
+        type="button"
+        onClick={() => onSort(column)}
+        className={cn("inline-flex items-center gap-1 uppercase tracking-[0.06em] hover:text-foreground", active && "text-foreground")}
+      >
+        {label}
+        <Icon className="h-3 w-3" aria-hidden />
+      </button>
+    </th>
+  );
+}
+
+const HEAD = "px-3 py-2.5 text-left font-medium uppercase tracking-[0.06em]";
 
 export function LeadsTable() {
   const searchParams = useSearchParams();
@@ -39,6 +116,7 @@ export function LeadsTable() {
 
   const [leads, setLeads] = useState<LeadRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
   const [sortBy, setSortBy] = useState<SortBy>("createdAt");
@@ -54,9 +132,11 @@ export function LeadsTable() {
   const [industry, setIndustry] = useState("");
   const [industries, setIndustries] = useState<{ industry: string; count: number }[]>([]);
   const [deleting, setDeleting] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
+    setLoadFailed(false);
     const params = new URLSearchParams();
     if (search) params.set("search", search);
     if (status) params.set("status", status);
@@ -69,11 +149,17 @@ export function LeadsTable() {
     params.set("sortBy", sortBy);
     params.set("sortDir", sortDir);
 
-    const res = await fetch(`/api/leads?${params.toString()}`);
-    const data = await res.json();
-    setLeads(data.leads ?? []);
-    setSelected(new Set());
-    setLoading(false);
+    try {
+      const res = await fetch(`/api/leads?${params.toString()}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      setLeads(data.leads ?? []);
+      setSelected(new Set());
+    } catch {
+      setLoadFailed(true);
+    } finally {
+      setLoading(false);
+    }
   }, [
     search,
     status,
@@ -95,8 +181,17 @@ export function LeadsTable() {
   useEffect(() => {
     fetch("/api/leads/industries")
       .then((res) => res.json())
-      .then((data) => setIndustries(data.industries ?? []));
+      .then((data) => setIndustries(data.industries ?? []))
+      .catch(() => setIndustries([]));
   }, []);
+
+  function handleSort(column: SortBy) {
+    if (column === sortBy) setSortDir((d) => (d === "asc" ? "desc" : "asc"));
+    else {
+      setSortBy(column);
+      setSortDir("desc");
+    }
+  }
 
   function toggleSelected(id: string) {
     setSelected((prev) => {
@@ -173,335 +268,354 @@ export function LeadsTable() {
     load();
   }
 
+  const advancedCount = [minLeadScore, contactSeniority, hasLinkedIn ? "x" : "", websiteOpportunityTier].filter(Boolean).length;
+  const filtersActive = Boolean(search || status || industry) || advancedCount > 0;
+
+  function clearFilters() {
+    setSearch("");
+    setStatus("");
+    setIndustry("");
+    setMinLeadScore("");
+    setContactSeniority("");
+    setHasLinkedIn(false);
+    setWebsiteOpportunityTier("");
+  }
+
+  const allSelected = leads.length > 0 && selected.size === leads.length;
+
   return (
-    <div className="flex flex-col gap-4 p-8">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-semibold">Leads</h1>
-          <p className="text-sm text-muted mt-1">
-            {leads.length} lead{leads.length === 1 ? "" : "s"}
+    <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-4 p-4 sm:p-6 lg:p-8">
+      <PageHeader
+        title="Leads"
+        description={
+          <>
+            {loading && leads.length === 0 ? "Loading…" : `${leads.length} lead${leads.length === 1 ? "" : "s"}`}
             {campaignId && (
               <>
-                {" "}
-                · filtered by campaign ·{" "}
+                {" · filtered by campaign · "}
                 <Link href="/leads" className="text-accent hover:underline">
                   clear
                 </Link>
               </>
             )}
-          </p>
-        </div>
-        <div className="relative flex items-center gap-2">
-          <Link
-            href="/campaigns"
-            className="rounded-md border border-border px-3 py-1.5 text-sm text-muted hover:text-foreground"
-          >
-            Find Leads
-          </Link>
-          <Link
-            href="/leads/import"
-            className="rounded-md border border-border px-3 py-1.5 text-sm text-muted hover:text-foreground"
-          >
-            Upload CSV
-          </Link>
-          <AddLeadDialog onCreated={load} />
-        </div>
-      </div>
+          </>
+        }
+        actions={
+          <div className="relative flex flex-wrap items-center gap-2">
+            <Link href="/campaigns" className={buttonClasses("secondary")}>
+              Find leads
+            </Link>
+            <Link href="/leads/import" className={buttonClasses("secondary")}>
+              <Upload className="h-4 w-4" aria-hidden />
+              Upload CSV
+            </Link>
+            <AddLeadDialog onCreated={load} />
+          </div>
+        }
+      />
 
-      <div className="flex flex-wrap gap-2 items-center">
-        <input
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search company, industry, location..."
-          className="w-72 rounded-md border border-border bg-surface px-3 py-1.5 text-sm outline-none focus:ring-2 focus:ring-accent"
-        />
-        <select
-          value={status}
-          onChange={(e) => setStatus(e.target.value)}
-          className="rounded-md border border-border bg-surface px-2.5 py-1.5 text-sm"
-        >
-          <option value="">All statuses</option>
-          {LEAD_STATUS_ORDER.map((s) => (
-            <option key={s} value={s}>
-              {LEAD_STATUS_LABELS[s]}
-            </option>
-          ))}
-        </select>
-        <select
-          value={sortBy}
-          onChange={(e) => setSortBy(e.target.value as SortBy)}
-          className="rounded-md border border-border bg-surface px-2.5 py-1.5 text-sm"
-        >
-          <option value="createdAt">Sort: Newest</option>
-          <option value="leadScore">Sort: Lead score</option>
-          <option value="aiOpportunityScore">Sort: AI opportunity score</option>
-          <option value="websiteScore">Sort: Website score</option>
-        </select>
-        <button
-          onClick={() => setSortDir((d) => (d === "asc" ? "desc" : "asc"))}
-          className="rounded-md border border-border px-2.5 py-1.5 text-sm text-muted"
-        >
-          {sortDir === "asc" ? "Asc" : "Desc"}
-        </button>
-        <input
-          type="number"
-          min={0}
-          max={100}
-          value={minLeadScore}
-          onChange={(e) => setMinLeadScore(e.target.value)}
-          placeholder="Min lead score"
-          className="w-32 rounded-md border border-border bg-surface px-3 py-1.5 text-sm outline-none focus:ring-2 focus:ring-accent"
-        />
-        <select
-          value={contactSeniority}
-          onChange={(e) => setContactSeniority(e.target.value)}
-          className="rounded-md border border-border bg-surface px-2.5 py-1.5 text-sm"
-        >
-          <option value="">Any contact seniority</option>
-          <option value="DECISION_MAKER">Decision maker</option>
-          <option value="TEAM_MEMBER">Team member</option>
-          <option value="UNKNOWN">Unknown</option>
-        </select>
-        <label className="flex items-center gap-1.5 text-sm text-muted">
-          <input
-            type="checkbox"
-            checked={hasLinkedIn}
-            onChange={(e) => setHasLinkedIn(e.target.checked)}
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <Input
+            type="search"
+            aria-label="Search leads"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search company, industry, location…"
+            className="w-full sm:w-72"
           />
-          Has LinkedIn
-        </label>
-        <select
-          value={websiteOpportunityTier}
-          onChange={(e) => setWebsiteOpportunityTier(e.target.value)}
-          className="rounded-md border border-border bg-surface px-2.5 py-1.5 text-sm"
-          title="Deterministic flag — no website on file, or a low website audit score"
-        >
-          <option value="">Any website opportunity</option>
-          <option value="HIGH">Website opp: High</option>
-          <option value="MEDIUM">Website opp: Medium</option>
-          <option value="LOW">Website opp: Low</option>
-          <option value="NONE">Website opp: None</option>
-        </select>
-        <select
-          value={industry}
-          onChange={(e) => setIndustry(e.target.value)}
-          className="rounded-md border border-border bg-surface px-2.5 py-1.5 text-sm"
-        >
-          <option value="">All industries</option>
-          {industries.map((i) => (
-            <option key={i.industry} value={i.industry}>
-              {i.industry} ({i.count})
-            </option>
-          ))}
-        </select>
+          <Select
+            aria-label="Filter by status"
+            value={status}
+            onChange={(e) => setStatus(e.target.value)}
+            className="min-w-0 flex-1 sm:flex-none"
+          >
+            <option value="">All statuses</option>
+            {LEAD_STATUS_ORDER.map((s) => (
+              <option key={s} value={s}>
+                {LEAD_STATUS_LABELS[s]}
+              </option>
+            ))}
+          </Select>
+          <Select
+            aria-label="Filter by industry"
+            value={industry}
+            onChange={(e) => setIndustry(e.target.value)}
+            className="min-w-0 flex-1 sm:flex-none"
+          >
+            <option value="">All industries</option>
+            {industries.map((i) => (
+              <option key={i.industry} value={i.industry}>
+                {i.industry} ({i.count})
+              </option>
+            ))}
+          </Select>
+          <Button aria-expanded={moreOpen} aria-controls="more-filters" onClick={() => setMoreOpen((o) => !o)}>
+            <SlidersHorizontal className="h-4 w-4" aria-hidden />
+            More filters
+            {advancedCount > 0 && <Badge tone="accent">{advancedCount}</Badge>}
+          </Button>
+          {filtersActive && (
+            <Button variant="ghost" onClick={clearFilters}>
+              Clear
+            </Button>
+          )}
+        </div>
+
+        {moreOpen && (
+          <div
+            id="more-filters"
+            className="flex flex-wrap items-end gap-4 rounded-lg border border-border bg-surface-raised p-4"
+          >
+            <label className="flex flex-col gap-1">
+              <span className="text-xs font-medium text-muted">Minimum lead score</span>
+              <Input
+                type="number"
+                min={0}
+                max={100}
+                value={minLeadScore}
+                onChange={(e) => setMinLeadScore(e.target.value)}
+                placeholder="0–100"
+                className="w-32"
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-xs font-medium text-muted">Contact seniority</span>
+              <Select value={contactSeniority} onChange={(e) => setContactSeniority(e.target.value)}>
+                <option value="">Any</option>
+                <option value="DECISION_MAKER">Decision maker</option>
+                <option value="TEAM_MEMBER">Team member</option>
+                <option value="UNKNOWN">Unknown</option>
+              </Select>
+            </label>
+            <label
+              className="flex flex-col gap-1"
+              title="Deterministic flag — no website on file, or a low website audit score"
+            >
+              <span className="text-xs font-medium text-muted">Website opportunity</span>
+              <Select value={websiteOpportunityTier} onChange={(e) => setWebsiteOpportunityTier(e.target.value)}>
+                <option value="">Any</option>
+                <option value="HIGH">High</option>
+                <option value="MEDIUM">Medium</option>
+                <option value="LOW">Low</option>
+                <option value="NONE">None</option>
+              </Select>
+            </label>
+            <label className="flex h-9 items-center gap-2 text-sm">
+              <input type="checkbox" checked={hasLinkedIn} onChange={(e) => setHasLinkedIn(e.target.checked)} />
+              Has LinkedIn
+            </label>
+          </div>
+        )}
 
         {selected.size > 0 && (
-          <div className="flex items-center gap-2 ml-auto">
-            <span className="text-sm text-muted">{selected.size} selected</span>
-            <select
-              value={bulkStatus}
-              onChange={(e) => setBulkStatus(e.target.value)}
-              className="rounded-md border border-border bg-surface px-2.5 py-1.5 text-sm"
-            >
-              <option value="">Move to...</option>
+          <div
+            role="region"
+            aria-label="Bulk actions"
+            className="flex flex-wrap items-center gap-2 rounded-lg border border-accent/40 bg-accent/8 px-3 py-2.5"
+          >
+            <span className="mr-1 text-sm font-medium tabular-nums">{selected.size} selected</span>
+            <Select aria-label="Move selected leads to status" value={bulkStatus} onChange={(e) => setBulkStatus(e.target.value)}>
+              <option value="">Move to…</option>
               {LEAD_STATUS_ORDER.map((s) => (
                 <option key={s} value={s}>
                   {LEAD_STATUS_LABELS[s]}
                 </option>
               ))}
-            </select>
-            <button
-              onClick={applyBulkStatus}
-              disabled={!bulkStatus}
-              className="rounded-md bg-accent text-accent-foreground text-sm font-medium px-3 py-1.5 disabled:opacity-60"
-            >
+            </Select>
+            <Button variant="primary" onClick={applyBulkStatus} disabled={!bulkStatus}>
               Apply
-            </button>
-            <button
-              onClick={researchSelected}
-              disabled={researching}
-              className="rounded-md border border-border px-3 py-1.5 text-sm disabled:opacity-60"
-            >
-              {researching ? "Starting..." : "Research"}
-            </button>
-            <button
+            </Button>
+            <Button onClick={researchSelected} disabled={researching}>
+              {researching ? "Starting…" : "Research"}
+            </Button>
+            <Button
               onClick={qualifySelected}
               disabled={qualifying}
-              className="rounded-md border border-border px-3 py-1.5 text-sm disabled:opacity-60"
               title="Fast AI qualification score — works even before Research has run"
             >
-              {qualifying ? "Starting..." : "Qualify"}
-            </button>
-            <button
-              onClick={deleteSelected}
-              disabled={deleting}
-              className="rounded-md border border-danger/40 text-danger px-3 py-1.5 text-sm disabled:opacity-60"
-            >
-              {deleting ? "Deleting..." : "Delete"}
-            </button>
+              {qualifying ? "Starting…" : "Qualify"}
+            </Button>
+            <Button variant="danger" onClick={deleteSelected} disabled={deleting} className="ml-auto">
+              {deleting ? "Deleting…" : "Delete"}
+            </Button>
           </div>
         )}
       </div>
 
-      <div className="rounded-lg border border-border overflow-hidden overflow-x-auto">
-        <table className="w-full text-sm min-w-[1100px]">
-          <thead className="bg-surface text-muted text-xs uppercase tracking-wider">
-            <tr>
-              <th className="px-4 py-3 w-8">
+      <div className="max-h-[calc(100dvh-19rem)] min-h-72 overflow-auto rounded-lg border border-border bg-surface-raised">
+        <table className="w-full min-w-[980px] border-collapse text-sm">
+          <thead className="sticky top-0 z-10 bg-surface text-xs text-muted">
+            <tr className="border-b border-border">
+              <th scope="col" className="w-10 px-3 py-2.5">
                 <input
                   type="checkbox"
-                  checked={leads.length > 0 && selected.size === leads.length}
+                  aria-label="Select all leads"
+                  checked={allSelected}
                   onChange={toggleAll}
+                  disabled={leads.length === 0}
                 />
               </th>
-              <th className="text-left font-medium px-4 py-3">Company</th>
-              <th className="text-left font-medium px-4 py-3">Website</th>
-              <th className="text-left font-medium px-4 py-3">Industry</th>
-              <th className="text-left font-medium px-4 py-3">Location</th>
-              <th className="text-left font-medium px-4 py-3">Contact</th>
-              <th className="text-left font-medium px-4 py-3">Role</th>
-              <th className="text-left font-medium px-4 py-3">Seniority</th>
-              <th className="text-left font-medium px-4 py-3">Email</th>
-              <th className="text-left font-medium px-4 py-3">Phone</th>
-              <th className="text-left font-medium px-4 py-3">LinkedIn</th>
-              <th className="text-left font-medium px-4 py-3">Facebook</th>
-              <th className="text-left font-medium px-4 py-3">Instagram</th>
-              <th className="text-left font-medium px-4 py-3">Source</th>
-              <th className="text-left font-medium px-4 py-3">Status</th>
-              <th className="text-left font-medium px-4 py-3">Lead score</th>
-              <th className="text-left font-medium px-4 py-3">AI opp. score</th>
-              <th className="text-left font-medium px-4 py-3">Website opp.</th>
+              <th scope="col" className={HEAD}>
+                Company
+              </th>
+              <th scope="col" className={HEAD}>
+                Contact
+              </th>
+              <th scope="col" className={HEAD}>
+                Reach
+              </th>
+              <th scope="col" className={HEAD}>
+                Status
+              </th>
+              <SortHeader label="Lead score" column="leadScore" sortBy={sortBy} sortDir={sortDir} onSort={handleSort} />
+              <SortHeader label="AI opp." column="aiOpportunityScore" sortBy={sortBy} sortDir={sortDir} onSort={handleSort} />
+              <th scope="col" className={HEAD}>
+                Site opp.
+              </th>
+              <SortHeader label="Added" column="createdAt" sortBy={sortBy} sortDir={sortDir} onSort={handleSort} />
             </tr>
           </thead>
           <tbody>
-            {!loading && leads.length === 0 && (
-              <tr>
-                <td colSpan={18} className="px-4 py-10 text-center text-muted">
-                  No leads yet. Add one manually, or create a campaign.
-                </td>
-              </tr>
-            )}
-            {leads.map((lead) => (
-              <tr key={lead.id} className="border-t border-border hover:bg-surface/60">
-                <td className="px-4 py-3">
-                  <input
-                    type="checkbox"
-                    checked={selected.has(lead.id)}
-                    onChange={() => toggleSelected(lead.id)}
-                  />
-                </td>
-                <td className="px-4 py-3">
-                  <Link href={`/leads/${lead.id}`} className="font-medium hover:text-accent">
-                    {lead.company.name}
-                  </Link>
-                  {lead.company.isDemo && (
-                    <span className="ml-2 rounded-full bg-warning/10 text-warning text-[10px] px-1.5 py-0.5">
-                      DEMO
-                    </span>
+            {loading && leads.length === 0 &&
+              Array.from({ length: 8 }, (_, i) => (
+                <tr key={i} className="border-b border-border last:border-0" aria-hidden>
+                  <td className="px-3 py-3.5">
+                    <Skeleton className="h-4 w-4" />
+                  </td>
+                  {Array.from({ length: 8 }, (_, j) => (
+                    <td key={j} className="px-3 py-3.5">
+                      <Skeleton className={cn("h-4", j === 0 ? "w-40" : "w-24")} />
+                    </td>
+                  ))}
+                </tr>
+              ))}
+
+            {leads.map((lead) => {
+              const contact = lead.company.contacts[0];
+              const isSelected = selected.has(lead.id);
+              return (
+                <tr
+                  key={lead.id}
+                  className={cn(
+                    "border-b border-border last:border-0 transition-colors hover:bg-surface/70",
+                    isSelected && "bg-accent/8 hover:bg-accent/10",
                   )}
-                </td>
-                <td className="px-4 py-3 text-xs">
-                  {lead.company.website ? (
-                    <a
-                      href={lead.company.website}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-accent hover:underline"
-                    >
-                      {lead.company.domain ?? "Visit"}
-                    </a>
-                  ) : (
-                    <span className="text-muted">—</span>
-                  )}
-                </td>
-                <td className="px-4 py-3 text-muted">{lead.company.industry ?? "—"}</td>
-                <td className="px-4 py-3 text-muted">{lead.company.location ?? "—"}</td>
-                <td className="px-4 py-3 text-muted">
-                  {lead.company.contacts[0]?.name ?? "—"}
-                </td>
-                <td className="px-4 py-3 text-muted text-xs">
-                  {lead.company.contacts[0]?.jobTitle ?? "—"}
-                </td>
-                <td className="px-4 py-3">
-                  {lead.company.contacts[0] ? (
-                    <span
-                      className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${SENIORITY_STYLES[lead.company.contacts[0].seniority]}`}
-                    >
-                      {SENIORITY_LABELS[lead.company.contacts[0].seniority]}
-                    </span>
-                  ) : (
-                    <span className="text-muted">—</span>
-                  )}
-                </td>
-                <td className="px-4 py-3 text-muted text-xs">
-                  {lead.company.contacts[0]?.email ?? "—"}
-                </td>
-                <td className="px-4 py-3 text-muted text-xs">
-                  {lead.company.contacts[0]?.phone ?? "—"}
-                </td>
-                <td className="px-4 py-3 text-xs">
-                  {lead.company.contacts[0]?.linkedinUrl ? (
-                    <a
-                      href={lead.company.contacts[0].linkedinUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-accent hover:underline"
-                    >
-                      Profile
-                    </a>
-                  ) : (
-                    <span className="text-muted">—</span>
-                  )}
-                </td>
-                <td className="px-4 py-3 text-xs">
-                  {lead.company.contacts[0]?.facebookUrl ? (
-                    <a
-                      href={lead.company.contacts[0].facebookUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-accent hover:underline"
-                    >
-                      Page
-                    </a>
-                  ) : (
-                    <span className="text-muted">—</span>
-                  )}
-                </td>
-                <td className="px-4 py-3 text-xs">
-                  {lead.company.contacts[0]?.instagramUrl ? (
-                    <a
-                      href={lead.company.contacts[0].instagramUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-accent hover:underline"
-                    >
-                      Profile
-                    </a>
-                  ) : (
-                    <span className="text-muted">—</span>
-                  )}
-                </td>
-                <td className="px-4 py-3 text-muted text-xs">
-                  {lead.sourceType === "CSV" ? "CSV" : lead.sourceType === "N8N" ? "Discovery" : "Manual"}
-                </td>
-                <td className="px-4 py-3">
-                  <span className="rounded-full bg-surface px-2.5 py-1 text-xs">
-                    {leadStatusLabel(lead.status)}
-                  </span>
-                </td>
-                <td className="px-4 py-3 text-muted">{lead.leadScore ?? "—"}</td>
-                <td className="px-4 py-3 text-muted">{lead.aiOpportunityScore ?? "—"}</td>
-                <td className="px-4 py-3">
-                  <span
-                    className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${WEBSITE_OPP_STYLES[lead.websiteOpportunityTier]}`}
-                  >
-                    {WEBSITE_OPP_LABELS[lead.websiteOpportunityTier]}
-                  </span>
-                </td>
-              </tr>
-            ))}
+                >
+                  <td className="px-3 py-3 align-top">
+                    <input
+                      type="checkbox"
+                      aria-label={`Select ${lead.company.name}`}
+                      checked={isSelected}
+                      onChange={() => toggleSelected(lead.id)}
+                    />
+                  </td>
+                  <td className="px-3 py-3 align-top">
+                    <div className="flex items-center gap-2">
+                      <Link href={`/leads/${lead.id}`} className="font-medium hover:text-accent">
+                        {lead.company.name}
+                      </Link>
+                      {lead.company.isDemo && <Badge tone="warning">Demo</Badge>}
+                    </div>
+                    <div className="mt-0.5 text-xs text-muted">
+                      {lead.company.website ? (
+                        <a
+                          href={lead.company.website}
+                          target="_blank"
+                          rel="noreferrer noopener"
+                          className="text-accent hover:underline"
+                        >
+                          {lead.company.domain ?? "Visit site"}
+                        </a>
+                      ) : (
+                        <span>No website</span>
+                      )}
+                    </div>
+                    {(lead.company.industry || lead.company.location) && (
+                      <div className="mt-0.5 text-xs text-muted">
+                        {[lead.company.industry, lead.company.location].filter(Boolean).join(" · ")}
+                      </div>
+                    )}
+                  </td>
+                  <td className="px-3 py-3 align-top">
+                    {contact ? (
+                      <>
+                        <div className="font-medium">{contact.name}</div>
+                        {contact.jobTitle && <div className="text-xs text-muted">{contact.jobTitle}</div>}
+                        <Badge tone={SENIORITY_TONE[contact.seniority]} className="mt-1">
+                          {SENIORITY_LABELS[contact.seniority]}
+                        </Badge>
+                      </>
+                    ) : (
+                      <span className="text-muted">No contact</span>
+                    )}
+                  </td>
+                  <td className="px-3 py-3 align-top">
+                    <div className="max-w-[200px] truncate text-[13px]" title={contact?.email ?? undefined}>
+                      {contact?.email ?? <span className="text-muted">No email</span>}
+                    </div>
+                    {contact?.phone && <div className="text-xs text-muted tabular-nums">{contact.phone}</div>}
+                    <SocialLinks contact={contact} />
+                  </td>
+                  <td className="px-3 py-3 align-top">
+                    <Badge tone={leadStatusTone(lead.status)}>{leadStatusLabel(lead.status)}</Badge>
+                  </td>
+                  <td className="px-3 py-3 align-top">
+                    <ScoreCell value={lead.leadScore} />
+                  </td>
+                  <td className="px-3 py-3 align-top">
+                    <ScoreCell value={lead.aiOpportunityScore} />
+                  </td>
+                  <td className="px-3 py-3 align-top">
+                    <Badge tone={WEBSITE_OPP_TONE[lead.websiteOpportunityTier]}>
+                      {WEBSITE_OPP_LABELS[lead.websiteOpportunityTier]}
+                    </Badge>
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-3 align-top text-xs text-muted">
+                    <div className="tabular-nums">
+                      {new Date(lead.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}
+                    </div>
+                    <div className="mt-0.5">{SOURCE_LABEL[lead.sourceType]}</div>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
+
+        {!loading && loadFailed && (
+          <EmptyState
+            icon={TriangleAlert}
+            title="Couldn't load leads"
+            description="The server didn't return the lead list. Check your connection and try again."
+            action={<Button onClick={load}>Try again</Button>}
+          />
+        )}
+        {!loading && !loadFailed && leads.length === 0 && filtersActive && (
+          <EmptyState
+            icon={SearchX}
+            title="No leads match these filters"
+            description="Try removing a filter or widening your search."
+            action={<Button onClick={clearFilters}>Clear filters</Button>}
+          />
+        )}
+        {!loading && !loadFailed && leads.length === 0 && !filtersActive && (
+          <EmptyState
+            icon={Users}
+            title="No leads yet"
+            description="Find businesses from a campaign, upload a CSV, or add a lead by hand."
+            action={
+              <div className="flex gap-2">
+                <Link href="/campaigns" className={buttonClasses("primary")}>
+                  Find leads
+                </Link>
+                <Link href="/leads/import" className={buttonClasses("secondary")}>
+                  Upload CSV
+                </Link>
+              </div>
+            }
+          />
+        )}
       </div>
     </div>
   );

@@ -1,17 +1,64 @@
 @import "tailwindcss";
 
+/*
+ * Design tokens. Three theme states, all resolving from the same token names:
+ *   - bare :root                       → light palette (also the no-JS / un-stamped default for light OS)
+ *   - prefers-color-scheme: dark       → dark palette, unless the user explicitly chose light
+ *   - [data-theme="light"|"dark"]      → explicit choice from the topbar toggle, always wins
+ * Components only ever use the tokens (via Tailwind: bg-surface-raised, text-muted, …),
+ * never a colour literal, so both themes stay in sync.
+ *
+ * Every text/background and control-border pair below was checked against WCAG AA
+ * (4.5:1 text, 3:1 UI components) on background, surface and surface-raised.
+ */
 :root {
-  --background: #ffffff;
-  --surface: #f6f6f7;
-  --surface-raised: #ffffff;
-  --border: #e4e4e7;
-  --foreground: #101012;
-  --muted: #6b6b73;
-  --accent: #6d5bff;
+  --background: #f4f0e8; /* canvas */
+  --surface: #eae4d8; /* sidebar, table header, inset areas */
+  --surface-raised: #fbf8f3; /* cards, table body, popovers */
+  --border: #ddd5c7; /* decorative hairlines only */
+  --border-strong: #857b6b; /* inputs, buttons, checkboxes (3:1 against every surface) */
+  --foreground: #211c16;
+  --muted: #6b6152;
+  --accent: #1e5b57; /* verdigris */
   --accent-foreground: #ffffff;
-  --success: #17b26a;
-  --warning: #e9a23b;
-  --danger: #e5484d;
+  --success: #2e6b3e;
+  --warning: #85570a;
+  --danger: #b3402f;
+  --info: #3b5f8a;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --background: #15130f;
+    --surface: #1c1914;
+    --surface-raised: #221f19;
+    --border: #37322a;
+    --border-strong: #7a7161;
+    --foreground: #efe9dd;
+    --muted: #a09684;
+    --accent: #6fb8ae;
+    --accent-foreground: #0e1d1b;
+    --success: #6dbb82;
+    --warning: #e0a94a;
+    --danger: #e8806f;
+    --info: #8ab0dc;
+  }
+}
+
+:root[data-theme="dark"] {
+  --background: #15130f;
+  --surface: #1c1914;
+  --surface-raised: #221f19;
+  --border: #37322a;
+  --border-strong: #7a7161;
+  --foreground: #efe9dd;
+  --muted: #a09684;
+  --accent: #6fb8ae;
+  --accent-foreground: #0e1d1b;
+  --success: #6dbb82;
+  --warning: #e0a94a;
+  --danger: #e8806f;
+  --info: #8ab0dc;
 }
 
 @theme inline {
@@ -19,6 +66,7 @@
   --color-surface: var(--surface);
   --color-surface-raised: var(--surface-raised);
   --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
   --color-foreground: var(--foreground);
   --color-muted: var(--muted);
   --color-accent: var(--accent);
@@ -26,56 +74,59 @@
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-danger: var(--danger);
-  --font-sans: var(--font-geist-sans);
+  --color-info: var(--info);
+  --font-sans: var(--font-ui);
   --font-mono: var(--font-geist-mono);
 }
 
-/* Dark-first: system dark mode by default */
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0b;
-    --surface: #131316;
-    --surface-raised: #19191d;
-    --border: #26262b;
-    --foreground: #f2f2f3;
-    --muted: #8b8b93;
-    --accent: #8b7bff;
-    --accent-foreground: #0a0a0b;
-    --success: #2fd884;
-    --warning: #f2b459;
-    --danger: #f16a6e;
-  }
+html {
+  color-scheme: light dark;
 }
-
-/* Explicit toggle overrides win over system preference */
 :root[data-theme="light"] {
-  --background: #ffffff;
-  --surface: #f6f6f7;
-  --surface-raised: #ffffff;
-  --border: #e4e4e7;
-  --foreground: #101012;
-  --muted: #6b6b73;
-  --accent: #6d5bff;
-  --accent-foreground: #ffffff;
+  color-scheme: light;
 }
-
 :root[data-theme="dark"] {
-  --background: #0a0a0b;
-  --surface: #131316;
-  --surface-raised: #19191d;
-  --border: #26262b;
-  --foreground: #f2f2f3;
-  --muted: #8b8b93;
-  --accent: #8b7bff;
-  --accent-foreground: #0a0a0b;
+  color-scheme: dark;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--font-ui), ui-sans-serif, system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  font-feature-settings: "ss01", "cv11";
+  text-rendering: optimizeLegibility;
 }
 
 * {
   border-color: var(--border);
+}
+
+/* Visible keyboard focus everywhere; the colour comes from the accent token. */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Native form controls pick up the theme (checkbox ticks, scrollbars, date pickers). */
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--accent);
+}
+
+::selection {
+  background: color-mix(in srgb, var(--accent) 28%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

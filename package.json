@@ -25,6 +25,7 @@
     "bcryptjs": "^3.0.3",
     "cheerio": "^1.2.0",
     "imapflow": "^1.7.6",
+    "lucide-react": "^1.73.0",
     "mailparser": "^3.9.17",
     "next": "^16.4.6",
     "next-auth": "^5.0.0-beta.32",

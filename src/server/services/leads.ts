@@ -2,7 +2,7 @@ import { db } from "@/server/db";
 import type { CompanyInput } from "@/lib/validation/crm";
 import { logActivity } from "./activity";
 import { ingestLead } from "./lead-ingestion";
-import type { LeadStatus, ContactSeniority, WebsiteOpportunityTier } from "@prisma/client";
+import type { LeadStatus, ContactSeniority, Prisma, WebsiteOpportunityTier } from "@prisma/client";
 
 export interface LeadListFilters {
   search?: string;
@@ -46,8 +46,20 @@ export async function listLeads(filters: LeadListFilters) {
       },
     },
     include: { company: { include: { contacts: true } }, campaign: true },
-    orderBy: { [filters.sortBy ?? "createdAt"]: filters.sortDir ?? "desc" },
+    orderBy: buildLeadOrderBy(filters.sortBy, filters.sortDir),
   });
+}
+
+/**
+ * Score columns are nullable. Postgres sorts NULLs first on DESC, which put unscored leads at
+ * the top of "highest score first". Unscored leads always sort last, in either direction.
+ */
+export function buildLeadOrderBy(
+  sortBy: "createdAt" | "leadScore" | "aiOpportunityScore" | "websiteScore" = "createdAt",
+  sortDir: "asc" | "desc" = "desc",
+): Prisma.LeadOrderByWithRelationInput {
+  if (sortBy === "createdAt") return { createdAt: sortDir };
+  return { [sortBy]: { sort: sortDir, nulls: "last" } };
 }
 
 export async function getLead(id: string) {

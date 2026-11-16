@@ -1,6 +1,31 @@
+import {
+  Activity,
+  BarChart3,
+  Bot,
+  BookOpen,
+  CalendarDays,
+  KanbanSquare,
+  LayoutDashboard,
+  LayoutTemplate,
+  ListChecks,
+  Megaphone,
+  MessagesSquare,
+  Microscope,
+  Plug,
+  Repeat,
+  Send,
+  Settings,
+  Sparkles,
+  Target,
+  Users,
+  Workflow,
+  type LucideIcon,
+} from "lucide-react";
+
 export interface NavItem {
   label: string;
   href: string;
+  icon: LucideIcon;
 }
 
 export interface NavSection {
@@ -11,50 +36,50 @@ export interface NavSection {
 export const navSections: NavSection[] = [
   {
     items: [
-      { label: "Overview", href: "/overview" },
-      { label: "AI Assistant", href: "/assistant" },
-      { label: "Jobs", href: "/jobs" },
+      { label: "Overview", href: "/overview", icon: LayoutDashboard },
+      { label: "AI Assistant", href: "/assistant", icon: Sparkles },
+      { label: "Jobs", href: "/jobs", icon: ListChecks },
     ],
   },
   {
     label: "Prospecting",
     items: [
-      { label: "Leads", href: "/leads" },
-      { label: "Campaigns", href: "/campaigns" },
-      { label: "Opportunities", href: "/opportunities" },
-      { label: "Research", href: "/research" },
+      { label: "Leads", href: "/leads", icon: Users },
+      { label: "Campaigns", href: "/campaigns", icon: Megaphone },
+      { label: "Opportunities", href: "/opportunities", icon: Target },
+      { label: "Research", href: "/research", icon: Microscope },
     ],
   },
   {
     label: "Sales",
     items: [
-      { label: "Outreach", href: "/outreach" },
-      { label: "Conversations", href: "/conversations" },
-      { label: "Follow-ups", href: "/followups" },
-      { label: "Meetings", href: "/meetings" },
-      { label: "Pipeline", href: "/pipeline" },
+      { label: "Outreach", href: "/outreach", icon: Send },
+      { label: "Conversations", href: "/conversations", icon: MessagesSquare },
+      { label: "Follow-ups", href: "/followups", icon: Repeat },
+      { label: "Meetings", href: "/meetings", icon: CalendarDays },
+      { label: "Pipeline", href: "/pipeline", icon: KanbanSquare },
     ],
   },
   {
     label: "Products",
     items: [
-      { label: "Agent Inventory", href: "/agents" },
-      { label: "Case Studies", href: "/case-studies" },
-      { label: "Website Concepts", href: "/website-concepts" },
+      { label: "Agent Inventory", href: "/agents", icon: Bot },
+      { label: "Case Studies", href: "/case-studies", icon: BookOpen },
+      { label: "Website Concepts", href: "/website-concepts", icon: LayoutTemplate },
     ],
   },
   {
     label: "Automation",
     items: [
-      { label: "Workflows", href: "/workflows" },
-      { label: "Activity", href: "/activity" },
-      { label: "n8n", href: "/n8n" },
+      { label: "Workflows", href: "/workflows", icon: Workflow },
+      { label: "Activity", href: "/activity", icon: Activity },
+      { label: "n8n", href: "/n8n", icon: Plug },
     ],
   },
   {
     items: [
-      { label: "Analytics", href: "/analytics" },
-      { label: "Settings", href: "/settings" },
+      { label: "Analytics", href: "/analytics", icon: BarChart3 },
+      { label: "Settings", href: "/settings", icon: Settings },
     ],
   },
 ];

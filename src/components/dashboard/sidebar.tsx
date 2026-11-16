@@ -2,46 +2,70 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { cn } from "@/lib/cn";
 import { navSections } from "./nav-config";
 
-export function Sidebar() {
+export function Brand() {
+  return (
+    <Link href="/overview" className="flex items-center gap-2.5 px-2">
+      <span
+        aria-hidden
+        className="flex h-7 w-7 items-center justify-center rounded-md bg-accent text-[13px] font-bold text-accent-foreground"
+      >
+        V
+      </span>
+      <span className="text-[15px] font-semibold tracking-tight">Vertixes</span>
+    </Link>
+  );
+}
+
+/** The navigation list, shared by the desktop sidebar and the mobile drawer. */
+export function NavList({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
 
   return (
-    <aside className="w-60 shrink-0 border-r border-border bg-surface/60 h-full overflow-y-auto">
-      <div className="px-5 py-5">
-        <span className="text-sm font-semibold tracking-wide">
-          VERTIXES <span className="text-accent">GLOBAL</span>
-        </span>
+    <nav aria-label="Main" className="flex flex-col gap-5 px-3 pb-6">
+      {navSections.map((section, i) => (
+        <div key={i} className="flex flex-col gap-0.5">
+          {section.label && (
+            <div className="px-2.5 pb-1 text-[11px] font-medium uppercase tracking-[0.08em] text-muted">
+              {section.label}
+            </div>
+          )}
+          {section.items.map((item) => {
+            const active = pathname === item.href || pathname?.startsWith(item.href + "/");
+            const Icon = item.icon;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                onClick={onNavigate}
+                aria-current={active ? "page" : undefined}
+                className={cn(
+                  "flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[13.5px] transition-colors",
+                  active
+                    ? "bg-surface-raised font-medium text-foreground shadow-[inset_0_0_0_1px_var(--border)]"
+                    : "text-muted hover:bg-surface-raised/70 hover:text-foreground",
+                )}
+              >
+                <Icon className={cn("h-4 w-4 shrink-0", active ? "text-accent" : "")} aria-hidden />
+                {item.label}
+              </Link>
+            );
+          })}
+        </div>
+      ))}
+    </nav>
+  );
+}
+
+export function Sidebar() {
+  return (
+    <aside className="hidden h-full w-60 shrink-0 overflow-y-auto border-r border-border bg-surface md:block">
+      <div className="px-3 py-5">
+        <Brand />
       </div>
-      <nav className="px-3 pb-6 flex flex-col gap-5">
-        {navSections.map((section, i) => (
-          <div key={i} className="flex flex-col gap-1">
-            {section.label && (
-              <div className="px-2 pb-1 text-[11px] font-medium uppercase tracking-wider text-muted">
-                {section.label}
-              </div>
-            )}
-            {section.items.map((item) => {
-              const active =
-                pathname === item.href || pathname?.startsWith(item.href + "/");
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={`rounded-md px-2.5 py-1.5 text-sm transition-colors ${
-                    active
-                      ? "bg-surface-raised text-foreground font-medium"
-                      : "text-muted hover:text-foreground hover:bg-surface-raised/60"
-                  }`}
-                >
-                  {item.label}
-                </Link>
-              );
-            })}
-          </div>
-        ))}
-      </nav>
+      <NavList />
     </aside>
   );
 }

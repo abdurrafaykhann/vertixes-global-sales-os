@@ -69,7 +69,7 @@ export function OutreachTrainingControls() {
           value={config.toneNotes}
           onChange={(e) => setConfig((c) => (c ? { ...c, toneNotes: e.target.value } : c))}
           rows={2}
-          className="rounded-md border border-border bg-surface px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
+          className="rounded-md border border-border-strong bg-surface px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
         />
       </label>
 
@@ -81,7 +81,7 @@ export function OutreachTrainingControls() {
             min={20}
             value={config.wordCountMin}
             onChange={(e) => setConfig((c) => (c ? { ...c, wordCountMin: Number(e.target.value) } : c))}
-            className="w-20 rounded-md border border-border px-2 py-1 text-right text-sm"
+            className="w-20 rounded-md border border-border-strong px-2 py-1 text-right text-sm"
           />
         </label>
         <label className="flex items-center gap-2 text-sm">
@@ -91,7 +91,7 @@ export function OutreachTrainingControls() {
             min={20}
             value={config.wordCountMax}
             onChange={(e) => setConfig((c) => (c ? { ...c, wordCountMax: Number(e.target.value) } : c))}
-            className="w-20 rounded-md border border-border px-2 py-1 text-right text-sm"
+            className="w-20 rounded-md border border-border-strong px-2 py-1 text-right text-sm"
           />
         </label>
       </div>
@@ -102,7 +102,7 @@ export function OutreachTrainingControls() {
           value={config.signOff}
           onChange={(e) => setConfig((c) => (c ? { ...c, signOff: e.target.value } : c))}
           rows={3}
-          className="rounded-md border border-border bg-surface px-3 py-2 text-sm font-mono outline-none focus:ring-2 focus:ring-accent"
+          className="rounded-md border border-border-strong bg-surface px-3 py-2 text-sm font-mono outline-none focus:ring-2 focus:ring-accent"
         />
       </label>
 
@@ -112,7 +112,7 @@ export function OutreachTrainingControls() {
           value={bannedInput}
           onChange={(e) => setBannedInput(e.target.value)}
           placeholder="e.g. game changer, synergy"
-          className="rounded-md border border-border bg-surface px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
+          className="rounded-md border border-border-strong bg-surface px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
         />
       </label>
 
@@ -123,7 +123,7 @@ export function OutreachTrainingControls() {
           onChange={(e) => setConfig((c) => (c ? { ...c, customInstructions: e.target.value } : c))}
           rows={3}
           placeholder="e.g. Never mention pricing. Always ask a question in the first line."
-          className="rounded-md border border-border bg-surface px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
+          className="rounded-md border border-border-strong bg-surface px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
         />
       </label>
 

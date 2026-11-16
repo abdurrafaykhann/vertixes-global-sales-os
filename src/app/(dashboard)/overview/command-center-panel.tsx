@@ -95,7 +95,7 @@ export function CommandCenterPanel() {
           onChange={(e) => setInstruction(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && submit()}
           placeholder='e.g. "Research all opportunities in the fitness industry"'
-          className="flex-1 rounded-md border border-border bg-surface px-3 py-1.5 text-sm outline-none focus:ring-2 focus:ring-accent"
+          className="flex-1 rounded-md border border-border-strong bg-surface px-3 py-1.5 text-sm outline-none focus:ring-2 focus:ring-accent"
         />
         <button
           onClick={submit}

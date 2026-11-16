@@ -166,7 +166,7 @@ export function EmailAccountsControls() {
                     const n = Number(e.target.value);
                     if (n > 0 && n !== a.dailySendLimit) setLimit(a, n);
                   }}
-                  className="w-16 rounded-md border border-border px-2 py-0.5 text-right"
+                  className="w-16 rounded-md border border-border-strong px-2 py-0.5 text-right"
                 />
                 <span className="text-muted">per day</span>
               </div>
@@ -184,63 +184,63 @@ export function EmailAccountsControls() {
               placeholder="Label (e.g. Sales inbox)"
               value={form.label}
               onChange={(e) => setForm((f) => ({ ...f, label: e.target.value }))}
-              className="rounded-md border border-border px-2 py-1.5 text-sm col-span-2"
+              className="rounded-md border border-border-strong px-2 py-1.5 text-sm col-span-2"
             />
             <input
               placeholder="SMTP host (e.g. smtp.gmail.com)"
               value={form.smtpHost}
               onChange={(e) => setForm((f) => ({ ...f, smtpHost: e.target.value }))}
-              className="rounded-md border border-border px-2 py-1.5 text-sm"
+              className="rounded-md border border-border-strong px-2 py-1.5 text-sm"
             />
             <input
               placeholder="SMTP port"
               value={form.smtpPort}
               onChange={(e) => setForm((f) => ({ ...f, smtpPort: e.target.value }))}
-              className="rounded-md border border-border px-2 py-1.5 text-sm"
+              className="rounded-md border border-border-strong px-2 py-1.5 text-sm"
             />
             <input
               placeholder="SMTP username / email"
               value={form.smtpUser}
               onChange={(e) => setForm((f) => ({ ...f, smtpUser: e.target.value }))}
-              className="rounded-md border border-border px-2 py-1.5 text-sm"
+              className="rounded-md border border-border-strong px-2 py-1.5 text-sm"
             />
             <input
               type="password"
               placeholder="SMTP password"
               value={form.smtpPassword}
               onChange={(e) => setForm((f) => ({ ...f, smtpPassword: e.target.value }))}
-              className="rounded-md border border-border px-2 py-1.5 text-sm"
+              className="rounded-md border border-border-strong px-2 py-1.5 text-sm"
             />
             <input
               placeholder="From address (optional)"
               value={form.smtpFrom}
               onChange={(e) => setForm((f) => ({ ...f, smtpFrom: e.target.value }))}
-              className="rounded-md border border-border px-2 py-1.5 text-sm col-span-2"
+              className="rounded-md border border-border-strong px-2 py-1.5 text-sm col-span-2"
             />
             <input
               placeholder="IMAP host (optional, falls back to SMTP)"
               value={form.imapHost}
               onChange={(e) => setForm((f) => ({ ...f, imapHost: e.target.value }))}
-              className="rounded-md border border-border px-2 py-1.5 text-sm"
+              className="rounded-md border border-border-strong px-2 py-1.5 text-sm"
             />
             <input
               placeholder="IMAP username (optional)"
               value={form.imapUser}
               onChange={(e) => setForm((f) => ({ ...f, imapUser: e.target.value }))}
-              className="rounded-md border border-border px-2 py-1.5 text-sm"
+              className="rounded-md border border-border-strong px-2 py-1.5 text-sm"
             />
             <input
               type="password"
               placeholder="IMAP password (optional)"
               value={form.imapPassword}
               onChange={(e) => setForm((f) => ({ ...f, imapPassword: e.target.value }))}
-              className="rounded-md border border-border px-2 py-1.5 text-sm"
+              className="rounded-md border border-border-strong px-2 py-1.5 text-sm"
             />
             <input
               placeholder="Daily send limit"
               value={form.dailySendLimit}
               onChange={(e) => setForm((f) => ({ ...f, dailySendLimit: e.target.value }))}
-              className="rounded-md border border-border px-2 py-1.5 text-sm"
+              className="rounded-md border border-border-strong px-2 py-1.5 text-sm"
             />
           </div>
           <div className="flex gap-2 justify-end">
@@ -249,7 +249,7 @@ export function EmailAccountsControls() {
                 setShowForm(false);
                 setError(null);
               }}
-              className="rounded-md border border-border px-3 py-1.5 text-xs text-muted"
+              className="rounded-md border border-border-strong px-3 py-1.5 text-xs text-muted"
             >
               Cancel
             </button>
@@ -265,7 +265,7 @@ export function EmailAccountsControls() {
       ) : (
         <button
           onClick={() => setShowForm(true)}
-          className="self-start rounded-md border border-border px-3 py-1.5 text-sm text-muted"
+          className="self-start rounded-md border border-border-strong px-3 py-1.5 text-sm text-muted"
         >
           Add inbox
         </button>

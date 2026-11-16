@@ -86,21 +86,21 @@ export function CaseStudyForm({
           placeholder="Title"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          className="rounded-md border border-border bg-surface px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
+          className="rounded-md border border-border-strong bg-surface px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
         />
         <input
           required
           placeholder="Client name"
           value={clientName}
           onChange={(e) => setClientName(e.target.value)}
-          className="rounded-md border border-border bg-surface px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
+          className="rounded-md border border-border-strong bg-surface px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
         />
         <input
           required
           placeholder="Industry"
           value={industry}
           onChange={(e) => setIndustry(e.target.value)}
-          className="rounded-md border border-border bg-surface px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
+          className="rounded-md border border-border-strong bg-surface px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
         />
       </div>
       <textarea
@@ -109,7 +109,7 @@ export function CaseStudyForm({
         value={problem}
         onChange={(e) => setProblem(e.target.value)}
         rows={2}
-        className="rounded-md border border-border bg-surface px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
+        className="rounded-md border border-border-strong bg-surface px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
       />
       <textarea
         required
@@ -117,7 +117,7 @@ export function CaseStudyForm({
         value={solution}
         onChange={(e) => setSolution(e.target.value)}
         rows={2}
-        className="rounded-md border border-border bg-surface px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
+        className="rounded-md border border-border-strong bg-surface px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
       />
       <textarea
         required
@@ -125,13 +125,13 @@ export function CaseStudyForm({
         value={results}
         onChange={(e) => setResults(e.target.value)}
         rows={2}
-        className="rounded-md border border-border bg-surface px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
+        className="rounded-md border border-border-strong bg-surface px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
       />
       <input
         placeholder="Approved claims the AI may cite verbatim (comma-separated)"
         value={approvedClaims}
         onChange={(e) => setApprovedClaims(e.target.value)}
-        className="rounded-md border border-border bg-surface px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
+        className="rounded-md border border-border-strong bg-surface px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
       />
 
       {agents.length > 0 && (
@@ -146,7 +146,7 @@ export function CaseStudyForm({
                 className={`text-xs rounded-full px-2.5 py-1 border ${
                   agentIds.has(a.id)
                     ? "border-accent bg-accent/10 text-accent"
-                    : "border-border text-muted"
+                    : "border-border-strong text-muted"
                 }`}
               >
                 {a.name}

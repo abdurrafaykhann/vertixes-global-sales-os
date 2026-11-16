@@ -113,19 +113,19 @@ export function AgentInventoryView() {
             <div className="flex flex-wrap gap-2 pt-1 border-t border-border mt-1">
               <button
                 onClick={() => setDialogAgent(agent)}
-                className="text-xs rounded-md border border-border px-2 py-1 text-muted hover:text-foreground"
+                className="text-xs rounded-md border border-border-strong px-2 py-1 text-muted hover:text-foreground"
               >
                 Edit
               </button>
               <button
                 onClick={() => duplicate(agent)}
-                className="text-xs rounded-md border border-border px-2 py-1 text-muted hover:text-foreground"
+                className="text-xs rounded-md border border-border-strong px-2 py-1 text-muted hover:text-foreground"
               >
                 Duplicate
               </button>
               <button
                 onClick={() => archiveToggle(agent)}
-                className="text-xs rounded-md border border-border px-2 py-1 text-muted hover:text-foreground"
+                className="text-xs rounded-md border border-border-strong px-2 py-1 text-muted hover:text-foreground"
               >
                 {agent.status === "ARCHIVED" ? "Unarchive" : "Archive"}
               </button>
@@ -134,7 +134,7 @@ export function AgentInventoryView() {
                   href={agent.demoUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="text-xs rounded-md border border-border px-2 py-1 text-muted hover:text-foreground"
+                  className="text-xs rounded-md border border-border-strong px-2 py-1 text-muted hover:text-foreground"
                 >
                   View Demo
                 </a>

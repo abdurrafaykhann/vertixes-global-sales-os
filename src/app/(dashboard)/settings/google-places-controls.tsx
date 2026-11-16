@@ -61,7 +61,7 @@ export function GooglePlacesControls() {
           min={0}
           value={capInput}
           onChange={(e) => setCapInput(e.target.value)}
-          className="w-28 rounded-md border border-border px-2 py-1 text-right text-sm"
+          className="w-28 rounded-md border border-border-strong px-2 py-1 text-right text-sm"
         />
       </label>
       <button

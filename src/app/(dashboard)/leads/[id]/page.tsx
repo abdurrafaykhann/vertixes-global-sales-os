@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { CalendarDays, ChevronLeft, ExternalLink } from "lucide-react";
 import { getLead } from "@/server/services/leads";
 import { StatusChanger } from "./status-changer";
 import { ResearchPanel } from "./research-panel";
@@ -9,10 +10,17 @@ import { WebsiteConceptPanel } from "./website-concept-panel";
 import { getCalBookingUrl } from "@/server/services/cal-integration";
 import { db } from "@/server/db";
 import { ProvenanceBadge } from "@/components/provenance-badge";
+import { Badge } from "@/components/ui/badge";
+import { buttonClasses } from "@/components/ui/button";
+import { Card, CardHeader } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { StatTile } from "@/components/ui/stat-tile";
 
 function formatActivityType(type: string) {
   return type.replaceAll("_", " ").toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
 }
+
+const TIER_LABEL = { NONE: "None", LOW: "Low", MEDIUM: "Medium", HIGH: "High" } as const;
 
 export default async function LeadDetailPage({
   params,
@@ -33,127 +41,131 @@ export default async function LeadDetailPage({
     facts.find((f) => f.entityId === contactId && f.field === field) ?? null;
 
   return (
-    <div className="flex flex-col gap-6 p-8 max-w-4xl mx-auto">
-      <div>
-        <Link href="/leads" className="text-sm text-muted hover:text-foreground">
-          ← Leads
+    <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-6 p-4 sm:p-6 lg:p-8">
+      <div className="flex flex-col gap-3">
+        <Link href="/leads" className="inline-flex w-fit items-center gap-1 text-[13px] text-muted hover:text-foreground">
+          <ChevronLeft className="h-3.5 w-3.5" aria-hidden />
+          Leads
         </Link>
-        <div className="flex items-center justify-between mt-2">
-          <div>
-            <h1 className="text-xl font-semibold">{company.name}</h1>
-            <p className="text-sm text-muted mt-1">
-              {[company.industry, company.location].filter(Boolean).join(" · ") || "No details yet"}
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-[22px] font-semibold leading-tight tracking-tight text-balance">{company.name}</h1>
+              {company.isDemo && <Badge tone="warning">Demo</Badge>}
+            </div>
+            <p className="mt-1 flex flex-wrap items-center gap-x-2 text-sm text-muted">
+              <span>{[company.industry, company.location].filter(Boolean).join(" · ") || "No details yet"}</span>
+              {company.website && (
+                <a
+                  href={company.website}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  className="inline-flex items-center gap-1 text-accent hover:underline"
+                >
+                  {company.domain ?? "Website"}
+                  <ExternalLink className="h-3 w-3" aria-hidden />
+                </a>
+              )}
             </p>
           </div>
           <StatusChanger leadId={lead.id} status={lead.status} />
         </div>
       </div>
 
-      <div className="grid grid-cols-4 gap-4">
-        <div className="rounded-lg border border-border p-4">
-          <div className="text-xs text-muted uppercase tracking-wider">Lead score</div>
-          <div className="text-lg font-semibold mt-1">{lead.leadScore ?? "—"}</div>
-        </div>
-        <div className="rounded-lg border border-border p-4">
-          <div className="text-xs text-muted uppercase tracking-wider">Website score</div>
-          <div className="text-lg font-semibold mt-1">{lead.websiteScore ?? "—"}</div>
-        </div>
-        <div className="rounded-lg border border-border p-4">
-          <div className="text-xs text-muted uppercase tracking-wider">AI opportunity score</div>
-          <div className="text-lg font-semibold mt-1">{lead.aiOpportunityScore ?? "—"}</div>
-        </div>
-        <div className="rounded-lg border border-border p-4">
-          <div className="text-xs text-muted uppercase tracking-wider">Website opportunity</div>
-          <div className="text-lg font-semibold mt-1">
-            {lead.websiteOpportunityTier.charAt(0) + lead.websiteOpportunityTier.slice(1).toLowerCase()}
-          </div>
-        </div>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatTile label="Lead score" value={lead.leadScore ?? "—"} />
+        <StatTile label="Website score" value={lead.websiteScore ?? "—"} />
+        <StatTile label="AI opportunity" value={lead.aiOpportunityScore ?? "—"} />
+        <StatTile label="Website opportunity" value={TIER_LABEL[lead.websiteOpportunityTier]} />
       </div>
 
-      <ResearchPanel leadId={lead.id} companyId={company.id} />
-
-      <ClientReportPanel companyId={company.id} />
-
-      <OutreachPanel leadId={lead.id} />
-
-      <WebsiteConceptPanel leadId={lead.id} />
-
-      <div className="rounded-lg border border-border p-4">
-        <div className="flex items-center justify-between mb-1">
-          <h2 className="text-sm font-medium">Meetings</h2>
-          {calBookingUrl && (
-            <a
-              href={calBookingUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="rounded-md bg-accent text-accent-foreground text-xs font-medium px-3 py-1.5"
-            >
-              Schedule a meeting
-            </a>
-          )}
+      <div className="grid items-start gap-6 lg:grid-cols-3">
+        <div className="flex min-w-0 flex-col gap-6 lg:col-span-2">
+          <ResearchPanel leadId={lead.id} companyId={company.id} />
+          <ClientReportPanel companyId={company.id} />
+          <OutreachPanel leadId={lead.id} />
+          <WebsiteConceptPanel leadId={lead.id} />
         </div>
-        {meetings.length === 0 ? (
-          <p className="text-sm text-muted">
-            No meetings yet.{calBookingUrl ? "" : " No Cal.com booking link is configured."}
-          </p>
-        ) : (
-          <ul className="flex flex-col gap-2">
-            {meetings.map((m) => (
-              <li key={m.id} className="text-sm flex justify-between">
-                <span>
-                  {m.title} <span className="text-muted">· {m.source === "CAL_COM" ? "Cal.com" : "Manual"}</span>
-                </span>
-                <span className="text-muted">
-                  {m.scheduledFor ? new Date(m.scheduledFor).toLocaleString() : "—"} · {m.status}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
 
-      <div className="rounded-lg border border-border p-4">
-        <h2 className="text-sm font-medium mb-3">Contacts</h2>
-        {company.contacts.length === 0 ? (
-          <p className="text-sm text-muted">
-            No contacts yet. Do not fabricate contact information — add real contacts as they are
-            found.
-          </p>
-        ) : (
-          <ul className="flex flex-col gap-2">
-            {company.contacts.map((c) => (
-              <li key={c.id} className="text-sm flex justify-between gap-4">
-                <span>
-                  {c.name} {c.jobTitle && <span className="text-muted">· {c.jobTitle}</span>}
-                </span>
-                <span className="flex flex-col items-end gap-0.5">
-                  <span className="text-muted">{c.email ?? "No email on file"}</span>
-                  <ProvenanceBadge fact={factFor(c.id, "email")} />
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+        <div className="flex min-w-0 flex-col gap-6">
+          <Card>
+            <CardHeader title="Contacts" />
+            {company.contacts.length === 0 ? (
+              <EmptyState
+                title="No contacts yet"
+                description="Add real contacts as they're found. Contact details are never guessed or generated."
+              />
+            ) : (
+              <ul className="divide-y divide-border">
+                {company.contacts.map((c) => (
+                  <li key={c.id} className="flex flex-col gap-1 px-5 py-3.5 text-sm">
+                    <div className="font-medium">
+                      {c.name}
+                      {c.jobTitle && <span className="font-normal text-muted"> · {c.jobTitle}</span>}
+                    </div>
+                    <div className="break-all text-[13px] text-muted">{c.email ?? "No email on file"}</div>
+                    <ProvenanceBadge fact={factFor(c.id, "email")} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
 
-      <div className="rounded-lg border border-border p-4">
-        <h2 className="text-sm font-medium mb-3">Timeline</h2>
-        {company.activities.length === 0 ? (
-          <p className="text-sm text-muted">No activity yet.</p>
-        ) : (
-          <ul className="flex flex-col gap-3">
-            {company.activities.map((a) => (
-              <li key={a.id} className="text-sm flex gap-3">
-                <span className="text-muted whitespace-nowrap">
-                  {new Date(a.createdAt).toLocaleString()}
-                </span>
-                <span>
-                  <span className="text-muted">{formatActivityType(a.type)}:</span> {a.message}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
+          <Card>
+            <CardHeader
+              title="Meetings"
+              action={
+                calBookingUrl ? (
+                  <a href={calBookingUrl} target="_blank" rel="noreferrer noopener" className={buttonClasses("secondary", "sm")}>
+                    <CalendarDays className="h-3.5 w-3.5" aria-hidden />
+                    Schedule
+                  </a>
+                ) : undefined
+              }
+            />
+            {meetings.length === 0 ? (
+              <EmptyState
+                title="No meetings yet"
+                description={calBookingUrl ? "Booked meetings appear here." : "No Cal.com booking link is configured."}
+              />
+            ) : (
+              <ul className="divide-y divide-border">
+                {meetings.map((m) => (
+                  <li key={m.id} className="flex flex-col gap-0.5 px-5 py-3.5 text-sm">
+                    <span className="font-medium">{m.title}</span>
+                    <span className="text-[13px] text-muted">
+                      {m.scheduledFor ? new Date(m.scheduledFor).toLocaleString() : "Not scheduled"} · {m.status} ·{" "}
+                      {m.source === "CAL_COM" ? "Cal.com" : "Manual"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+
+          <Card>
+            <CardHeader title="Timeline" />
+            {company.activities.length === 0 ? (
+              <EmptyState title="No activity yet" description="Actions on this lead will be recorded here." />
+            ) : (
+              <ol className="flex flex-col gap-4 px-5 py-4">
+                {company.activities.map((a) => (
+                  <li key={a.id} className="flex gap-3 text-sm">
+                    <span aria-hidden className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-border-strong" />
+                    <div className="min-w-0">
+                      <div>
+                        <span className="text-muted">{formatActivityType(a.type)}:</span> {a.message}
+                      </div>
+                      <time dateTime={new Date(a.createdAt).toISOString()} className="text-xs text-muted tabular-nums">
+                        {new Date(a.createdAt).toLocaleString()}
+                      </time>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </Card>
+        </div>
       </div>
     </div>
   );

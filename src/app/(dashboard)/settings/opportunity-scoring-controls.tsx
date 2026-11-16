@@ -82,7 +82,7 @@ export function OpportunityScoringControls() {
               max={100}
               value={weights[key]}
               onChange={(e) => setWeights({ ...weights, [key]: Number(e.target.value) })}
-              className="w-16 rounded-md border border-border px-2 py-1 text-right text-sm"
+              className="w-16 rounded-md border border-border-strong px-2 py-1 text-right text-sm"
             />
           </label>
         ))}
@@ -101,7 +101,7 @@ export function OpportunityScoringControls() {
             max={100}
             value={tiers.medium}
             onChange={(e) => setTiers({ ...tiers, medium: Number(e.target.value) })}
-            className="w-16 rounded-md border border-border px-2 py-1 text-right text-sm"
+            className="w-16 rounded-md border border-border-strong px-2 py-1 text-right text-sm"
           />
         </label>
         <label className="flex items-center gap-2">
@@ -112,7 +112,7 @@ export function OpportunityScoringControls() {
             max={100}
             value={tiers.high}
             onChange={(e) => setTiers({ ...tiers, high: Number(e.target.value) })}
-            className="w-16 rounded-md border border-border px-2 py-1 text-right text-sm"
+            className="w-16 rounded-md border border-border-strong px-2 py-1 text-right text-sm"
           />
         </label>
         <label className="flex items-center gap-2">
@@ -123,7 +123,7 @@ export function OpportunityScoringControls() {
             max={100}
             value={tiers.veryHigh}
             onChange={(e) => setTiers({ ...tiers, veryHigh: Number(e.target.value) })}
-            className="w-16 rounded-md border border-border px-2 py-1 text-right text-sm"
+            className="w-16 rounded-md border border-border-strong px-2 py-1 text-right text-sm"
           />
         </label>
       </div>

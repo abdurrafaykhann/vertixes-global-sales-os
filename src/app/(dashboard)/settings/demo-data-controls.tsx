@@ -29,7 +29,7 @@ export function DemoDataControls() {
         <div className="flex gap-2">
           <button
             onClick={() => setConfirming(false)}
-            className="rounded-md border border-border px-3 py-1.5 text-sm text-muted"
+            className="rounded-md border border-border-strong px-3 py-1.5 text-sm text-muted"
           >
             Cancel
           </button>
@@ -44,7 +44,7 @@ export function DemoDataControls() {
       ) : (
         <button
           onClick={() => setConfirming(true)}
-          className="rounded-md border border-border px-3 py-1.5 text-sm"
+          className="rounded-md border border-border-strong px-3 py-1.5 text-sm"
         >
           Delete demo data
         </button>

@@ -105,7 +105,7 @@ export function ConversationsTable() {
             key={s}
             onClick={() => setStatusFilter(s)}
             className={`rounded-md px-3 py-1.5 text-xs font-medium border ${
-              statusFilter === s ? "border-accent text-accent bg-accent/10" : "border-border text-muted"
+              statusFilter === s ? "border-accent text-accent bg-accent/10" : "border-border-strong text-muted"
             }`}
           >
             {s === "ALL" ? "All" : STATUS_LABELS[s]}
@@ -196,7 +196,7 @@ export function ConversationsTable() {
                                         setEditBody((v) => ({ ...v, [m.id]: e.target.value }))
                                       }
                                       rows={4}
-                                      className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
+                                      className="w-full rounded-md border border-border-strong bg-surface px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
                                     />
                                     <button
                                       onClick={() => sendResponse(m.id)}

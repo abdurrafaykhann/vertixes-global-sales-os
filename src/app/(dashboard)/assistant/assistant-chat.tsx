@@ -299,7 +299,7 @@ export function AssistantChat() {
                   </button>
                   <button
                     onClick={() => cancelAction(m.id)}
-                    className="rounded-md border border-border text-xs font-medium px-3 py-1.5"
+                    className="rounded-md border border-border-strong text-xs font-medium px-3 py-1.5"
                   >
                     Cancel
                   </button>
@@ -363,7 +363,7 @@ export function AssistantChat() {
           onClick={() => fileInputRef.current?.click()}
           disabled={busy}
           title="Attach a CSV"
-          className="rounded-md border border-border px-3 py-2 text-sm disabled:opacity-60"
+          className="rounded-md border border-border-strong px-3 py-2 text-sm disabled:opacity-60"
         >
           📎
         </button>
@@ -373,7 +373,7 @@ export function AssistantChat() {
           onKeyDown={(e) => e.key === "Enter" && submit()}
           placeholder={file ? "Optional note about this file..." : 'e.g. "qualify and research all new leads"'}
           disabled={busy}
-          className="flex-1 rounded-md border border-border bg-surface px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
+          className="flex-1 rounded-md border border-border-strong bg-surface px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
         />
         <button
           onClick={submit}

@@ -148,7 +148,7 @@ export function MeetingsPanel() {
                 setSelectedLeadId("");
               }}
               placeholder="Search lead / company..."
-              className="w-56 rounded-md border border-border bg-surface px-3 py-1.5 text-sm outline-none focus:ring-2 focus:ring-accent"
+              className="w-56 rounded-md border border-border-strong bg-surface px-3 py-1.5 text-sm outline-none focus:ring-2 focus:ring-accent"
             />
             {leadQuery && !selectedLeadId && leadOptions.length > 0 && (
               <div className="absolute z-10 mt-1 w-56 rounded-md border border-border bg-background shadow-lg max-h-48 overflow-y-auto">
@@ -171,19 +171,19 @@ export function MeetingsPanel() {
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="Meeting title"
-            className="w-48 rounded-md border border-border bg-surface px-3 py-1.5 text-sm outline-none focus:ring-2 focus:ring-accent"
+            className="w-48 rounded-md border border-border-strong bg-surface px-3 py-1.5 text-sm outline-none focus:ring-2 focus:ring-accent"
           />
           <input
             type="datetime-local"
             value={scheduledFor}
             onChange={(e) => setScheduledFor(e.target.value)}
-            className="rounded-md border border-border bg-surface px-3 py-1.5 text-sm outline-none focus:ring-2 focus:ring-accent"
+            className="rounded-md border border-border-strong bg-surface px-3 py-1.5 text-sm outline-none focus:ring-2 focus:ring-accent"
           />
           <input
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             placeholder="Notes (optional)"
-            className="w-48 rounded-md border border-border bg-surface px-3 py-1.5 text-sm outline-none focus:ring-2 focus:ring-accent"
+            className="w-48 rounded-md border border-border-strong bg-surface px-3 py-1.5 text-sm outline-none focus:ring-2 focus:ring-accent"
           />
           <button
             onClick={submitManualMeeting}

@@ -214,7 +214,7 @@ export function ClientReportPanel({ companyId }: { companyId: string }) {
             <>
               <button
                 onClick={() => setShowPreview((v) => !v)}
-                className="rounded-md border border-border px-3 py-1.5 text-xs"
+                className="rounded-md border border-border-strong px-3 py-1.5 text-xs"
               >
                 {showPreview ? "Hide Preview" : "Preview Client Report"}
               </button>
@@ -223,7 +223,7 @@ export function ClientReportPanel({ companyId }: { companyId: string }) {
                 <button
                   onClick={startEdit}
                   disabled={busy}
-                  className="rounded-md border border-border px-3 py-1.5 text-xs disabled:opacity-60"
+                  className="rounded-md border border-border-strong px-3 py-1.5 text-xs disabled:opacity-60"
                 >
                   Edit Client Report
                 </button>
@@ -232,7 +232,7 @@ export function ClientReportPanel({ companyId }: { companyId: string }) {
               <button
                 onClick={regenerate}
                 disabled={busy}
-                className="rounded-md border border-border px-3 py-1.5 text-xs disabled:opacity-60"
+                className="rounded-md border border-border-strong px-3 py-1.5 text-xs disabled:opacity-60"
               >
                 {busy ? "Working..." : "Regenerate"}
               </button>
@@ -261,7 +261,7 @@ export function ClientReportPanel({ companyId }: { companyId: string }) {
                 <>
                   <button
                     onClick={copyLink}
-                    className="rounded-md border border-border px-3 py-1.5 text-xs"
+                    className="rounded-md border border-border-strong px-3 py-1.5 text-xs"
                   >
                     {copyNotice ? "Copied!" : "Copy Private Link"}
                   </button>
@@ -269,7 +269,7 @@ export function ClientReportPanel({ companyId }: { companyId: string }) {
                     href={`/report/${clientReport.publicToken}`}
                     target="_blank"
                     rel="noreferrer"
-                    className="rounded-md border border-border px-3 py-1.5 text-xs"
+                    className="rounded-md border border-border-strong px-3 py-1.5 text-xs"
                   >
                     Open Public Report
                   </a>
@@ -287,7 +287,7 @@ export function ClientReportPanel({ companyId }: { companyId: string }) {
                 <button
                   onClick={publish}
                   disabled={busy}
-                  className="rounded-md border border-border px-3 py-1.5 text-xs disabled:opacity-60"
+                  className="rounded-md border border-border-strong px-3 py-1.5 text-xs disabled:opacity-60"
                   title="Re-publish the last approved version"
                 >
                   Re-publish
@@ -337,7 +337,7 @@ export function ClientReportPanel({ companyId }: { companyId: string }) {
               value={editValues.executiveOverview ?? ""}
               onChange={(e) => setEditValues((v) => ({ ...v, executiveOverview: e.target.value }))}
               rows={4}
-              className="rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground outline-none focus:ring-2 focus:ring-accent"
+              className="rounded-md border border-border-strong bg-surface px-3 py-2 text-sm text-foreground outline-none focus:ring-2 focus:ring-accent"
             />
           </label>
           <label className="text-xs text-muted flex flex-col gap-1">
@@ -346,7 +346,7 @@ export function ClientReportPanel({ companyId }: { companyId: string }) {
               value={editValues.nextStepMessage ?? ""}
               onChange={(e) => setEditValues((v) => ({ ...v, nextStepMessage: e.target.value }))}
               rows={2}
-              className="rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground outline-none focus:ring-2 focus:ring-accent"
+              className="rounded-md border border-border-strong bg-surface px-3 py-2 text-sm text-foreground outline-none focus:ring-2 focus:ring-accent"
             />
           </label>
           <label className="text-xs text-muted flex flex-col gap-1">
@@ -354,13 +354,13 @@ export function ClientReportPanel({ companyId }: { companyId: string }) {
             <input
               value={editValues.ctaLabel ?? ""}
               onChange={(e) => setEditValues((v) => ({ ...v, ctaLabel: e.target.value }))}
-              className="rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground outline-none focus:ring-2 focus:ring-accent"
+              className="rounded-md border border-border-strong bg-surface px-3 py-2 text-sm text-foreground outline-none focus:ring-2 focus:ring-accent"
             />
           </label>
           <div className="flex gap-2 justify-end">
             <button
               onClick={() => setEditing(false)}
-              className="rounded-md border border-border px-3 py-1.5 text-xs text-muted"
+              className="rounded-md border border-border-strong px-3 py-1.5 text-xs text-muted"
             >
               Cancel
             </button>

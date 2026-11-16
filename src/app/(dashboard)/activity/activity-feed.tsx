@@ -50,12 +50,12 @@ export function ActivityFeed() {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search company or message..."
-          className="w-72 rounded-md border border-border bg-surface px-3 py-1.5 text-sm outline-none focus:ring-2 focus:ring-accent"
+          className="w-72 rounded-md border border-border-strong bg-surface px-3 py-1.5 text-sm outline-none focus:ring-2 focus:ring-accent"
         />
         <select
           value={type}
           onChange={(e) => setType(e.target.value)}
-          className="rounded-md border border-border bg-surface px-2.5 py-1.5 text-sm"
+          className="rounded-md border border-border-strong bg-surface px-2.5 py-1.5 text-sm"
         >
           <option value="">All types</option>
           {ACTIVITY_TYPES.map((t) => (
@@ -100,7 +100,7 @@ export function ActivityFeed() {
         <button
           onClick={loadMore}
           disabled={loadingMore}
-          className="self-center rounded-md border border-border px-4 py-1.5 text-sm text-muted disabled:opacity-60"
+          className="self-center rounded-md border border-border-strong px-4 py-1.5 text-sm text-muted disabled:opacity-60"
         >
           {loadingMore ? "Loading..." : "Load more"}
         </button>

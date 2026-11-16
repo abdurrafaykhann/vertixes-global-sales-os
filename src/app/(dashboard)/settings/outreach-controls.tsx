@@ -69,7 +69,7 @@ export function OutreachControls() {
           min={0}
           value={limitInput}
           onChange={(e) => setLimitInput(e.target.value)}
-          className="w-24 rounded-md border border-border px-2 py-1 text-right text-sm"
+          className="w-24 rounded-md border border-border-strong px-2 py-1 text-right text-sm"
         />
       </label>
       <label className="flex flex-col gap-1 text-sm">
@@ -78,7 +78,7 @@ export function OutreachControls() {
           value={offsetsInput}
           onChange={(e) => setOffsetsInput(e.target.value)}
           placeholder="3, 7, 14"
-          className="rounded-md border border-border px-2 py-1 text-sm"
+          className="rounded-md border border-border-strong px-2 py-1 text-sm"
         />
       </label>
       {error && <div className="text-xs text-danger">{error}</div>}

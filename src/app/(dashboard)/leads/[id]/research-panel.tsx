@@ -139,7 +139,7 @@ export function ResearchPanel({ leadId, companyId }: { leadId: string; companyId
           <button
             onClick={retry}
             disabled={starting}
-            className="rounded-md border border-border px-3 py-1.5 text-sm disabled:opacity-60"
+            className="rounded-md border border-border-strong px-3 py-1.5 text-sm disabled:opacity-60"
           >
             {starting ? "Retrying..." : "Retry"}
           </button>

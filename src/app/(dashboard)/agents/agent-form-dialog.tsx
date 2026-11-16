@@ -106,7 +106,7 @@ export function AgentFormDialog({
               setName(e.target.value);
               if (!slugTouched) setSlug(slugify(e.target.value));
             }}
-            className="rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
+            className="rounded-md border border-border-strong bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
           />
           <input
             required
@@ -116,7 +116,7 @@ export function AgentFormDialog({
               setSlug(e.target.value);
               setSlugTouched(true);
             }}
-            className="rounded-md border border-border bg-background px-3 py-2 text-sm font-mono outline-none focus:ring-2 focus:ring-accent"
+            className="rounded-md border border-border-strong bg-background px-3 py-2 text-sm font-mono outline-none focus:ring-2 focus:ring-accent"
           />
         </div>
 
@@ -126,7 +126,7 @@ export function AgentFormDialog({
           value={description}
           onChange={(e) => setDescription(e.target.value)}
           rows={2}
-          className="rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
+          className="rounded-md border border-border-strong bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
         />
 
         <div className="grid grid-cols-2 gap-3">
@@ -135,12 +135,12 @@ export function AgentFormDialog({
             placeholder="Category (e.g. Customer Support)"
             value={category}
             onChange={(e) => setCategory(e.target.value)}
-            className="rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
+            className="rounded-md border border-border-strong bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
           />
           <select
             value={status}
             onChange={(e) => setStatus(e.target.value as typeof status)}
-            className="rounded-md border border-border bg-background px-3 py-2 text-sm"
+            className="rounded-md border border-border-strong bg-background px-3 py-2 text-sm"
           >
             <option value="DRAFT">Draft</option>
             <option value="ACTIVE">Active</option>
@@ -152,31 +152,31 @@ export function AgentFormDialog({
           placeholder="Capabilities (comma-separated)"
           value={capabilities}
           onChange={(e) => setCapabilities(e.target.value)}
-          className="rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
+          className="rounded-md border border-border-strong bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
         />
         <input
           placeholder="Problems solved (comma-separated)"
           value={problemsSolved}
           onChange={(e) => setProblemsSolved(e.target.value)}
-          className="rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
+          className="rounded-md border border-border-strong bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
         />
         <input
           placeholder="Industries (comma-separated)"
           value={industries}
           onChange={(e) => setIndustries(e.target.value)}
-          className="rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
+          className="rounded-md border border-border-strong bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
         />
         <input
           placeholder="Integrations (comma-separated)"
           value={integrations}
           onChange={(e) => setIntegrations(e.target.value)}
-          className="rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
+          className="rounded-md border border-border-strong bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
         />
         <input
           placeholder="Tags (comma-separated)"
           value={tags}
           onChange={(e) => setTags(e.target.value)}
-          className="rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
+          className="rounded-md border border-border-strong bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
         />
 
         <div className="grid grid-cols-3 gap-3">
@@ -185,21 +185,21 @@ export function AgentFormDialog({
             placeholder="Setup price ($)"
             value={setupPrice}
             onChange={(e) => setSetupPrice(e.target.value)}
-            className="rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
+            className="rounded-md border border-border-strong bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
           />
           <input
             type="number"
             placeholder="Monthly price ($)"
             value={monthlyPrice}
             onChange={(e) => setMonthlyPrice(e.target.value)}
-            className="rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
+            className="rounded-md border border-border-strong bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
           />
           <input
             type="number"
             placeholder="Est. implementation (days)"
             value={estImplementationDays}
             onChange={(e) => setEstImplementationDays(e.target.value)}
-            className="rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
+            className="rounded-md border border-border-strong bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
           />
         </div>
 
@@ -208,20 +208,20 @@ export function AgentFormDialog({
             placeholder="Demo URL"
             value={demoUrl}
             onChange={(e) => setDemoUrl(e.target.value)}
-            className="rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
+            className="rounded-md border border-border-strong bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
           />
           <input
             placeholder="Documentation URL"
             value={documentationUrl}
             onChange={(e) => setDocumentationUrl(e.target.value)}
-            className="rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
+            className="rounded-md border border-border-strong bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
           />
         </div>
         <input
           placeholder="n8n workflow ID (optional — connected in Phase 9)"
           value={n8nWorkflowId}
           onChange={(e) => setN8nWorkflowId(e.target.value)}
-          className="rounded-md border border-border bg-background px-3 py-2 text-sm font-mono outline-none focus:ring-2 focus:ring-accent"
+          className="rounded-md border border-border-strong bg-background px-3 py-2 text-sm font-mono outline-none focus:ring-2 focus:ring-accent"
         />
 
         {error && <p className="text-sm text-danger">{error}</p>}
@@ -230,7 +230,7 @@ export function AgentFormDialog({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-md border border-border px-4 py-2 text-sm text-muted"
+            className="rounded-md border border-border-strong px-4 py-2 text-sm text-muted"
           >
             Cancel
           </button>

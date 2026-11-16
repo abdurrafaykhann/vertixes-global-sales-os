@@ -35,7 +35,7 @@ export function ColumnMapper({
                 <select
                   value={mapping[field.key] ?? ""}
                   onChange={(e) => setField(field.key, e.target.value)}
-                  className="rounded-md border border-border bg-surface px-2.5 py-1.5 text-sm"
+                  className="rounded-md border border-border-strong bg-surface px-2.5 py-1.5 text-sm"
                 >
                   <option value="">— Not mapped —</option>
                   {headers.map((h) => (

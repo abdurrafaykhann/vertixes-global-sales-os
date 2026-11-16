@@ -69,7 +69,7 @@ export function ConversationControls() {
           max={100}
           value={thresholdInput}
           onChange={(e) => setThresholdInput(e.target.value)}
-          className="w-20 rounded-md border border-border px-2 py-1 text-right text-sm"
+          className="w-20 rounded-md border border-border-strong px-2 py-1 text-right text-sm"
         />
         %
       </label>
@@ -78,7 +78,7 @@ export function ConversationControls() {
         <input
           value={keywordsInput}
           onChange={(e) => setKeywordsInput(e.target.value)}
-          className="rounded-md border border-border px-2 py-1 text-sm"
+          className="rounded-md border border-border-strong px-2 py-1 text-sm"
         />
       </label>
       <p className="text-xs text-muted">

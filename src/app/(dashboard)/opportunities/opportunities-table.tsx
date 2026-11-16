@@ -65,7 +65,7 @@ export function OpportunitiesTable() {
             key={t}
             onClick={() => setTierFilter(t)}
             className={`rounded-md px-3 py-1.5 text-xs font-medium border ${
-              tierFilter === t ? "border-accent text-accent bg-accent/10" : "border-border text-muted"
+              tierFilter === t ? "border-accent text-accent bg-accent/10" : "border-border-strong text-muted"
             }`}
           >
             {t === "ALL" ? "All" : TIER_LABELS[t]}

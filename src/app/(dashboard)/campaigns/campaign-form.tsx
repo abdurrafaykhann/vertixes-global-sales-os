@@ -67,7 +67,7 @@ export function CampaignForm({ onCreated }: { onCreated: () => void }) {
         placeholder="Campaign name"
         value={name}
         onChange={(e) => setName(e.target.value)}
-        className="rounded-md border border-border bg-surface px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
+        className="rounded-md border border-border-strong bg-surface px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
       />
       <div className="grid grid-cols-2 gap-3">
         <input
@@ -75,14 +75,14 @@ export function CampaignForm({ onCreated }: { onCreated: () => void }) {
           placeholder="Industry (e.g. Construction)"
           value={industry}
           onChange={(e) => setIndustry(e.target.value)}
-          className="rounded-md border border-border bg-surface px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
+          className="rounded-md border border-border-strong bg-surface px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
         />
         <input
           required
           placeholder="Location (e.g. Dubai, UAE)"
           value={location}
           onChange={(e) => setLocation(e.target.value)}
-          className="rounded-md border border-border bg-surface px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
+          className="rounded-md border border-border-strong bg-surface px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
         />
       </div>
       <div className="grid grid-cols-2 gap-3">
@@ -90,13 +90,13 @@ export function CampaignForm({ onCreated }: { onCreated: () => void }) {
           placeholder="Company size (e.g. 10-100)"
           value={companySizeRange}
           onChange={(e) => setCompanySizeRange(e.target.value)}
-          className="rounded-md border border-border bg-surface px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
+          className="rounded-md border border-border-strong bg-surface px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
         />
         <input
           placeholder="Opportunity focus (e.g. AI Automation)"
           value={opportunityFocus}
           onChange={(e) => setOpportunityFocus(e.target.value)}
-          className="rounded-md border border-border bg-surface px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
+          className="rounded-md border border-border-strong bg-surface px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
         />
       </div>
       <label className="flex items-center gap-2 text-sm text-muted">
@@ -106,7 +106,7 @@ export function CampaignForm({ onCreated }: { onCreated: () => void }) {
           min={0}
           value={targetLeadCount}
           onChange={(e) => setTargetLeadCount(Number(e.target.value))}
-          className="w-24 rounded-md border border-border bg-surface px-2 py-1.5 text-sm outline-none focus:ring-2 focus:ring-accent"
+          className="w-24 rounded-md border border-border-strong bg-surface px-2 py-1.5 text-sm outline-none focus:ring-2 focus:ring-accent"
         />
       </label>
 

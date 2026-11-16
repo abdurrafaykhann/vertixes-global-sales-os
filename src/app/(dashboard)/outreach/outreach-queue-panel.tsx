@@ -109,7 +109,7 @@ export function OutreachQueuePanel({ onGenerated }: { onGenerated: () => void })
                 ) : q.leadId ? (
                   <Link
                     href={`/leads/${q.leadId}`}
-                    className="shrink-0 rounded-md border border-border px-3 py-1.5 text-xs text-muted"
+                    className="shrink-0 rounded-md border border-border-strong px-3 py-1.5 text-xs text-muted"
                   >
                     Open
                   </Link>

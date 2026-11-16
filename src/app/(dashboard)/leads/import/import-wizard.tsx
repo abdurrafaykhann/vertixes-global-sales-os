@@ -235,7 +235,7 @@ export function ImportWizard() {
           <div className="flex justify-between">
             <button
               onClick={() => setStep("upload")}
-              className="rounded-md border border-border px-4 py-2 text-sm text-muted"
+              className="rounded-md border border-border-strong px-4 py-2 text-sm text-muted"
             >
               Back
             </button>
@@ -264,7 +264,7 @@ export function ImportWizard() {
               <input
                 value={batchName}
                 onChange={(e) => setBatchName(e.target.value)}
-                className="rounded-md border border-border bg-surface px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
+                className="rounded-md border border-border-strong bg-surface px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
               />
             </label>
             <label className="flex flex-col gap-1 text-sm">
@@ -272,7 +272,7 @@ export function ImportWizard() {
               <select
                 value={campaignId}
                 onChange={(e) => setCampaignId(e.target.value)}
-                className="rounded-md border border-border bg-surface px-3 py-2 text-sm"
+                className="rounded-md border border-border-strong bg-surface px-3 py-2 text-sm"
               >
                 <option value="">No campaign</option>
                 {campaigns.map((c) => (
@@ -287,7 +287,7 @@ export function ImportWizard() {
               <select
                 value={duplicateStrategy}
                 onChange={(e) => setDuplicateStrategy(e.target.value as "skip" | "update")}
-                className="rounded-md border border-border bg-surface px-3 py-2 text-sm"
+                className="rounded-md border border-border-strong bg-surface px-3 py-2 text-sm"
               >
                 <option value="skip">Skip existing — don&apos;t change existing records</option>
                 <option value="update">Update existing — fill in blank fields only</option>
@@ -315,7 +315,7 @@ export function ImportWizard() {
           <div className="flex justify-between">
             <button
               onClick={() => setStep("map")}
-              className="rounded-md border border-border px-4 py-2 text-sm text-muted"
+              className="rounded-md border border-border-strong px-4 py-2 text-sm text-muted"
             >
               Back
             </button>
@@ -354,7 +354,7 @@ export function ImportWizard() {
           <div className="flex justify-between">
             <button
               onClick={() => setStep("analyze")}
-              className="rounded-md border border-border px-4 py-2 text-sm text-muted"
+              className="rounded-md border border-border-strong px-4 py-2 text-sm text-muted"
             >
               Back
             </button>

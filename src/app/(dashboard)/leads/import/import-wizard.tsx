@@ -195,14 +195,14 @@ export function ImportWizard() {
 
       {step === "map" && preview && (
         <div className="flex flex-col gap-5">
-          <div className="rounded-lg border border-border p-4 text-sm">
+          <div className="rounded-lg border border-border bg-surface-raised p-4 text-sm">
             <p className="font-medium">{preview.fileName}</p>
             <p className="text-muted mt-1">
               {preview.totalRows} rows detected · {preview.headers.length} columns
             </p>
           </div>
 
-          <div className="rounded-lg border border-border overflow-x-auto">
+          <div className="rounded-lg border border-border bg-surface-raised overflow-x-auto">
             <table className="w-full text-xs min-w-[500px]">
               <thead className="bg-surface text-muted uppercase tracking-wider">
                 <tr>
@@ -227,8 +227,8 @@ export function ImportWizard() {
             </table>
           </div>
 
-          <div className="rounded-lg border border-border p-4">
-            <h2 className="text-sm font-medium mb-3">Map columns to fields</h2>
+          <div className="rounded-lg border border-border bg-surface-raised p-4">
+            <h2 className="text-sm font-semibold tracking-tight mb-3">Map columns to fields</h2>
             <ColumnMapper headers={preview.headers} mapping={mapping} onChange={setMapping} />
           </div>
 
@@ -257,8 +257,8 @@ export function ImportWizard() {
         <div className="flex flex-col gap-5">
           <AnalysisSummary analysis={analysis} />
 
-          <div className="rounded-lg border border-border p-4 flex flex-col gap-3">
-            <h2 className="text-sm font-medium">Import options</h2>
+          <div className="rounded-lg border border-border bg-surface-raised p-4 flex flex-col gap-3">
+            <h2 className="text-sm font-semibold tracking-tight">Import options</h2>
             <label className="flex flex-col gap-1 text-sm">
               Batch name
               <input
@@ -331,8 +331,8 @@ export function ImportWizard() {
 
       {step === "confirm" && analysis && (
         <div className="flex flex-col gap-5">
-          <div className="rounded-lg border border-border p-5">
-            <h2 className="text-sm font-medium mb-3">Confirm import</h2>
+          <div className="rounded-lg border border-border bg-surface-raised p-5">
+            <h2 className="text-sm font-semibold tracking-tight mb-3">Confirm import</h2>
             <p className="text-sm text-muted">
               About to import <span className="font-medium text-foreground">{analysis.newCount}</span>{" "}
               new leads and {duplicateStrategy === "update" ? "update" : "skip"}{" "}
@@ -370,7 +370,7 @@ export function ImportWizard() {
       )}
 
       {step === "importing" && batch && (
-        <div className="rounded-lg border border-border p-8 flex flex-col items-center gap-3">
+        <div className="rounded-lg border border-border bg-surface-raised p-8 flex flex-col items-center gap-3">
           <p className="text-sm font-medium">{batch.status === "VALIDATING" ? "Validating..." : "Importing..."}</p>
           <div className="w-full h-2 rounded-full bg-surface overflow-hidden">
             <div className="h-full bg-accent transition-all" style={{ width: `${batch.progress}%` }} />

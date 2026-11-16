@@ -59,7 +59,7 @@ export function ClientReportContentView({
           </h2>
           <div className="grid grid-cols-2 gap-3">
             {content.opportunityAreas.map((a, i) => (
-              <div key={i} className="rounded-lg border border-border p-3 flex items-center justify-between">
+              <div key={i} className="rounded-lg border border-border bg-surface-raised p-3 flex items-center justify-between">
                 <span className="font-medium text-sm">{a.area}</span>
                 <span
                   className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${IMPROVEMENT_STYLES[a.potentialImprovement]}`}
@@ -167,7 +167,7 @@ export function ClientReportContentView({
           <h2 className="text-xs font-semibold tracking-wider text-muted mb-2">
             07 — RELEVANT EXAMPLE
           </h2>
-          <div className="rounded-lg border border-border p-4">
+          <div className="rounded-lg border border-border bg-surface-raised p-4">
             <p className="text-sm">
               <span className="font-medium">Problem: </span>
               {content.caseStudy.problem}

@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -16,68 +18,82 @@ export default function LoginPage() {
     setLoading(true);
     setError(null);
 
-    const res = await signIn("credentials", {
-      email,
-      password,
-      redirect: false,
-    });
+    try {
+      const res = await signIn("credentials", {
+        email,
+        password,
+        redirect: false,
+      });
 
-    setLoading(false);
+      if (res?.error) {
+        setError("That email and password don't match. Check them and try again.");
+        return;
+      }
 
-    if (res?.error) {
-      setError("Invalid email or password.");
-      return;
+      router.push("/overview");
+      router.refresh();
+    } catch {
+      // A network failure must not leave the button stuck on "Signing in…".
+      setError("Couldn't reach the server. Check your connection and try again.");
+    } finally {
+      setLoading(false);
     }
-
-    router.push("/overview");
-    router.refresh();
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background">
+    <main className="flex min-h-screen items-center justify-center bg-background px-4">
       <form
         onSubmit={onSubmit}
-        className="w-full max-w-sm rounded-lg border border-border bg-surface p-8 flex flex-col gap-5"
+        className="flex w-full max-w-sm flex-col gap-5 rounded-lg border border-border bg-surface-raised p-6 sm:p-8"
       >
-        <div>
-          <h1 className="text-lg font-semibold">
-            VERTIXES <span className="text-accent">GLOBAL</span>
-          </h1>
-          <p className="text-sm text-muted mt-1">Sales &amp; Agency OS</p>
+        <div className="flex items-center gap-3">
+          <span
+            aria-hidden
+            className="flex h-9 w-9 items-center justify-center rounded-md bg-accent text-base font-bold text-accent-foreground"
+          >
+            V
+          </span>
+          <div>
+            <h1 className="text-lg font-semibold leading-tight tracking-tight">Vertixes</h1>
+            <p className="text-[13px] text-muted">Sales &amp; Agency OS</p>
+          </div>
         </div>
 
-        <label className="flex flex-col gap-1.5 text-sm">
+        <label className="flex flex-col gap-1.5 text-sm font-medium">
           Email
-          <input
+          <Input
             type="email"
+            name="email"
+            autoComplete="username"
             required
+            autoFocus
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="rounded-md border border-border-strong bg-surface-raised px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
           />
         </label>
 
-        <label className="flex flex-col gap-1.5 text-sm">
+        <label className="flex flex-col gap-1.5 text-sm font-medium">
           Password
-          <input
+          <Input
             type="password"
+            name="password"
+            autoComplete="current-password"
             required
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="rounded-md border border-border-strong bg-surface-raised px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
           />
         </label>
 
-        {error && <p className="text-sm text-danger">{error}</p>}
+        {error && (
+          <p role="alert" className="text-sm text-danger">
+            {error}
+          </p>
+        )}
 
-        <button
-          type="submit"
-          disabled={loading}
-          className="rounded-md bg-accent text-accent-foreground text-sm font-medium py-2 disabled:opacity-60"
-        >
-          {loading ? "Signing in..." : "Sign in"}
-        </button>
+        <Button type="submit" variant="primary" disabled={loading} className="h-10">
+          {loading ? "Signing in…" : "Sign in"}
+        </Button>
       </form>
-    </div>
+    </main>
   );
 }

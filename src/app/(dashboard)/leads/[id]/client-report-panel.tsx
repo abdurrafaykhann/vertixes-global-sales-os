@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ClientReportContentView } from "@/components/client-report/client-report-content-view";
 import type { ClientReportContent } from "@/lib/validation/reports";
+import { Skeleton } from "@/components/ui/skeleton";
 
 interface ClientReportVersionRow {
   id: string;
@@ -176,14 +177,14 @@ export function ClientReportPanel({ companyId }: { companyId: string }) {
   }
 
   if (clientReport === undefined) {
-    return <div className="rounded-lg border border-border p-4 text-sm text-muted">Loading...</div>;
+    return <div role="status" aria-label="Loading"><Skeleton className="h-24" /></div>;
   }
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="rounded-lg border border-border p-4">
+      <div className="rounded-lg border border-border bg-surface-raised p-4">
         <div className="flex items-center justify-between mb-1">
-          <h2 className="text-sm font-medium">Client Opportunity Report</h2>
+          <h2 className="text-sm font-semibold tracking-tight">Client Opportunity Report</h2>
           {clientReport && (
             <span
               className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${STATUS_STYLES[clientReport.status]}`}
@@ -329,8 +330,8 @@ export function ClientReportPanel({ companyId }: { companyId: string }) {
       </div>
 
       {editing && (
-        <div className="rounded-lg border border-border p-4 flex flex-col gap-3">
-          <h3 className="text-sm font-medium">Edit key sections</h3>
+        <div className="rounded-lg border border-border bg-surface-raised p-4 flex flex-col gap-3">
+          <h3 className="text-sm font-semibold tracking-tight">Edit key sections</h3>
           <label className="text-xs text-muted flex flex-col gap-1">
             Executive Overview
             <textarea

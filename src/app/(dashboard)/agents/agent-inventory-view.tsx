@@ -70,7 +70,7 @@ export function AgentInventoryView() {
           </div>
         )}
         {agents.map((agent) => (
-          <div key={agent.id} className="rounded-lg border border-border p-4 flex flex-col gap-3">
+          <div key={agent.id} className="rounded-lg border border-border bg-surface-raised p-4 flex flex-col gap-3">
             <div className="flex items-start justify-between">
               <div>
                 <h2 className="font-medium">{agent.name}</h2>

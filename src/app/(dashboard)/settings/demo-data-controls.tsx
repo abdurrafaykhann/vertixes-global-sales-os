@@ -17,7 +17,7 @@ export function DemoDataControls() {
   }
 
   return (
-    <div className="rounded-lg border border-border p-4 flex items-center justify-between">
+    <div className="rounded-lg border border-border bg-surface-raised p-4 flex items-center justify-between">
       <div>
         <div className="text-sm font-medium">Demo data</div>
         <p className="text-sm text-muted mt-1">

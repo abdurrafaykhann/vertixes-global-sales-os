@@ -22,6 +22,25 @@ function formatActivityType(type: string) {
 
 const TIER_LABEL = { NONE: "None", LOW: "Low", MEDIUM: "Medium", HIGH: "High" } as const;
 
+// A busy lead can have hundreds of events; show the latest and fold the rest away.
+const TIMELINE_VISIBLE = 15;
+
+function TimelineItem({ activity }: { activity: { type: string; message: string; createdAt: Date } }) {
+  return (
+    <li className="flex gap-3 text-sm">
+      <span aria-hidden className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-border-strong" />
+      <div className="min-w-0">
+        <div>
+          <span className="text-muted">{formatActivityType(activity.type)}:</span> {activity.message}
+        </div>
+        <time dateTime={new Date(activity.createdAt).toISOString()} className="text-xs tabular-nums text-muted">
+          {new Date(activity.createdAt).toLocaleString()}
+        </time>
+      </div>
+    </li>
+  );
+}
+
 export default async function LeadDetailPage({
   params,
 }: {
@@ -148,21 +167,25 @@ export default async function LeadDetailPage({
             {company.activities.length === 0 ? (
               <EmptyState title="No activity yet" description="Actions on this lead will be recorded here." />
             ) : (
-              <ol className="flex flex-col gap-4 px-5 py-4">
-                {company.activities.map((a) => (
-                  <li key={a.id} className="flex gap-3 text-sm">
-                    <span aria-hidden className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-border-strong" />
-                    <div className="min-w-0">
-                      <div>
-                        <span className="text-muted">{formatActivityType(a.type)}:</span> {a.message}
-                      </div>
-                      <time dateTime={new Date(a.createdAt).toISOString()} className="text-xs text-muted tabular-nums">
-                        {new Date(a.createdAt).toLocaleString()}
-                      </time>
-                    </div>
-                  </li>
-                ))}
-              </ol>
+              <div className="flex flex-col gap-4 px-5 py-4">
+                <ol className="flex flex-col gap-4">
+                  {company.activities.slice(0, TIMELINE_VISIBLE).map((a) => (
+                    <TimelineItem key={a.id} activity={a} />
+                  ))}
+                </ol>
+                {company.activities.length > TIMELINE_VISIBLE && (
+                  <details className="group">
+                    <summary className="cursor-pointer text-[13px] font-medium text-accent hover:underline">
+                      Show {company.activities.length - TIMELINE_VISIBLE} earlier events
+                    </summary>
+                    <ol className="mt-4 flex flex-col gap-4">
+                      {company.activities.slice(TIMELINE_VISIBLE).map((a) => (
+                        <TimelineItem key={a.id} activity={a} />
+                      ))}
+                    </ol>
+                  </details>
+                )}
+              </div>
             )}
           </Card>
         </div>

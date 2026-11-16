@@ -63,7 +63,7 @@ export function OutreachQueuePanel({ onGenerated }: { onGenerated: () => void })
   if (!queue) return <div className="text-sm text-muted">Loading queue...</div>;
 
   return (
-    <div className="rounded-lg border border-border">
+    <div className="rounded-lg border border-border bg-surface-raised">
       <button
         onClick={() => setExpanded((v) => !v)}
         className="w-full flex items-center justify-between px-4 py-3"

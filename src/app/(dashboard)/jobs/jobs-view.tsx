@@ -109,7 +109,7 @@ export function JobsView() {
           const failedResults = (job.results ?? []).filter((r) => !r.ok);
 
           return (
-            <div key={job.id} className="rounded-lg border border-border p-4">
+            <div key={job.id} className="rounded-lg border border-border bg-surface-raised p-4">
               <div className="flex items-center justify-between gap-3">
                 <div>
                   <p className="text-sm font-medium">{KIND_LABELS[job.kind]}</p>

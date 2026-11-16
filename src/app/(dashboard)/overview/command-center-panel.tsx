@@ -77,8 +77,8 @@ export function CommandCenterPanel() {
   }
 
   return (
-    <div className="rounded-lg border border-border p-4">
-      <h2 className="text-sm font-medium mb-1">AI Command Center</h2>
+    <div className="rounded-lg border border-border bg-surface-raised p-4">
+      <h2 className="text-sm font-semibold tracking-tight mb-1">AI Command Center</h2>
       <p className="text-xs text-muted mb-3">
         Describe an action in plain language — it can trigger Research, Qualify, Delete, or the full
         qualify → research → draft-outreach pipeline on matching leads, and always asks you to confirm

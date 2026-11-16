@@ -99,7 +99,7 @@ export function ConversationsTable() {
         {checkResult && <span className="text-xs text-muted">{checkResult}</span>}
       </div>
 
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         {STATUSES.map((s) => (
           <button
             key={s}
@@ -119,7 +119,7 @@ export function ConversationsTable() {
           inbox.
         </div>
       ) : (
-        <div className="rounded-lg border border-border overflow-hidden overflow-x-auto">
+        <div className="rounded-lg border border-border bg-surface-raised overflow-hidden overflow-x-auto">
           <table className="w-full text-sm min-w-[900px]">
             <thead className="bg-surface text-muted text-xs uppercase tracking-wider">
               <tr>

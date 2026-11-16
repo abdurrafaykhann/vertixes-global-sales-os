@@ -41,11 +41,13 @@ function Bar({ value, max, label, sub }: { value: number; max: number; label: st
   const pct = max > 0 ? Math.max((value / max) * 100, value > 0 ? 2 : 0) : 0;
   return (
     <div className="flex items-center gap-3 text-xs">
-      <span className="w-40 shrink-0 text-muted truncate">{label}</span>
-      <div className="flex-1 h-4 bg-surface rounded overflow-hidden">
+      <span className="w-28 shrink-0 truncate text-muted sm:w-40" title={label}>
+        {label}
+      </span>
+      <div className="h-4 min-w-0 flex-1 overflow-hidden rounded bg-surface">
         <div className="h-full bg-accent rounded" style={{ width: `${pct}%` }} />
       </div>
-      <span className="w-20 shrink-0 text-right">
+      <span className="w-16 shrink-0 text-right tabular-nums sm:w-20">
         {value}
         {sub ? <span className="text-muted"> {sub}</span> : ""}
       </span>
@@ -55,7 +57,7 @@ function Bar({ value, max, label, sub }: { value: number; max: number; label: st
 
 function RateCard({ label, value, detail }: { label: string; value: number | null; detail: string }) {
   return (
-    <div className="rounded-lg border border-border p-4">
+    <div className="rounded-lg border border-border bg-surface-raised p-4">
       <div className="text-xs text-muted uppercase tracking-wider">{label}</div>
       <div className="text-lg font-semibold mt-1">{value === null ? "—" : `${value}%`}</div>
       <div className="text-xs text-muted mt-1">{detail}</div>
@@ -115,7 +117,7 @@ export function AnalyticsPanel() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <RateCard
           label="Reply rate"
           value={data.rates.replyRate}
@@ -133,8 +135,8 @@ export function AnalyticsPanel() {
         />
       </div>
 
-      <div className="rounded-lg border border-border p-4">
-        <h2 className="text-sm font-medium mb-3">Funnel</h2>
+      <div className="rounded-lg border border-border bg-surface-raised p-4">
+        <h2 className="text-sm font-semibold tracking-tight mb-3">Funnel</h2>
         <div className="flex flex-col gap-2">
           {data.funnel.map((f) => (
             <Bar key={f.status} value={f.count} max={funnelMax} label={leadStatusLabel(f.status)} />
@@ -142,8 +144,8 @@ export function AnalyticsPanel() {
         </div>
       </div>
 
-      <div className="rounded-lg border border-border p-4">
-        <h2 className="text-sm font-medium mb-1">Agent performance</h2>
+      <div className="rounded-lg border border-border bg-surface-raised p-4">
+        <h2 className="text-sm font-semibold tracking-tight mb-1">Agent performance</h2>
         <p className="text-xs text-muted mb-3">
           How often each agent was the top-recommended solution, and how many of those opportunities closed Won.
         </p>
@@ -164,9 +166,9 @@ export function AnalyticsPanel() {
         )}
       </div>
 
-      <div className="grid grid-cols-2 gap-4">
-        <div className="rounded-lg border border-border p-4">
-          <h2 className="text-sm font-medium mb-3">By campaign</h2>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <div className="rounded-lg border border-border bg-surface-raised p-4">
+          <h2 className="text-sm font-semibold tracking-tight mb-3">By campaign</h2>
           {data.campaigns.length === 0 ? (
             <p className="text-sm text-muted">No campaigns yet.</p>
           ) : (
@@ -178,8 +180,8 @@ export function AnalyticsPanel() {
           )}
         </div>
 
-        <div className="rounded-lg border border-border p-4">
-          <h2 className="text-sm font-medium mb-3">By industry</h2>
+        <div className="rounded-lg border border-border bg-surface-raised p-4">
+          <h2 className="text-sm font-semibold tracking-tight mb-3">By industry</h2>
           {data.industries.length === 0 ? (
             <p className="text-sm text-muted">No leads yet.</p>
           ) : (
@@ -192,22 +194,22 @@ export function AnalyticsPanel() {
         </div>
       </div>
 
-      <div className="rounded-lg border border-border p-4">
-        <h2 className="text-sm font-medium mb-1">Outreach patterns</h2>
+      <div className="rounded-lg border border-border bg-surface-raised p-4">
+        <h2 className="text-sm font-semibold tracking-tight mb-1">Outreach patterns</h2>
         <p className="text-xs text-muted mb-3">
           {data.outreachPatterns.totalSent} email{data.outreachPatterns.totalSent === 1 ? "" : "s"} sent so far —
           real reply/meeting outcomes by angle, framework, and contact seniority. Small buckets aren&apos;t hidden;
           weigh a low-N row accordingly.
         </p>
-        <div className="grid grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
           <PatternTable label="Angle" buckets={data.outreachPatterns.byAngle} />
           <PatternTable label="Framework" buckets={data.outreachPatterns.byFramework} />
           <PatternTable label="Contact seniority" buckets={data.outreachPatterns.byContactSeniority} />
         </div>
       </div>
 
-      <div className="rounded-lg border border-border p-4">
-        <h2 className="text-sm font-medium mb-1">Revenue & ROI</h2>
+      <div className="rounded-lg border border-border bg-surface-raised p-4">
+        <h2 className="text-sm font-semibold tracking-tight mb-1">Revenue & ROI</h2>
         <p className="text-xs text-muted mb-3">
           {data.revenue.wonCount} lead{data.revenue.wonCount === 1 ? "" : "s"} marked Won.
         </p>

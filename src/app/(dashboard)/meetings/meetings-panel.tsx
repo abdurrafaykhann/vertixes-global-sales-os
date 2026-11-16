@@ -106,8 +106,8 @@ export function MeetingsPanel() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="rounded-lg border border-border p-4">
-        <h2 className="text-sm font-medium mb-1">Book a meeting</h2>
+      <div className="rounded-lg border border-border bg-surface-raised p-4">
+        <h2 className="text-sm font-semibold tracking-tight mb-1">Book a meeting</h2>
         {calBookingUrl ? (
           <>
             <p className="text-xs text-muted mb-3">
@@ -136,8 +136,8 @@ export function MeetingsPanel() {
         )}
       </div>
 
-      <div className="rounded-lg border border-border p-4">
-        <h2 className="text-sm font-medium mb-3">Log a meeting manually</h2>
+      <div className="rounded-lg border border-border bg-surface-raised p-4">
+        <h2 className="text-sm font-semibold tracking-tight mb-3">Log a meeting manually</h2>
         {error && <p className="text-xs text-danger mb-2">{error}</p>}
         <div className="flex flex-wrap gap-2 items-start">
           <div className="relative">
@@ -203,7 +203,7 @@ export function MeetingsPanel() {
           above.
         </div>
       ) : (
-        <div className="rounded-lg border border-border overflow-hidden overflow-x-auto">
+        <div className="rounded-lg border border-border bg-surface-raised overflow-hidden overflow-x-auto">
           <table className="w-full text-sm min-w-[900px]">
             <thead className="bg-surface text-muted text-xs uppercase tracking-wider">
               <tr>

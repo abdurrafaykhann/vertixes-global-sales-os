@@ -50,7 +50,7 @@ export function OutreachControls() {
   }
 
   return (
-    <div className="rounded-lg border border-border p-4 flex flex-col gap-3">
+    <div className="rounded-lg border border-border bg-surface-raised p-4 flex flex-col gap-3">
       <div>
         <div className="text-sm font-medium">Outreach sending</div>
         <p className="text-sm text-muted mt-1">

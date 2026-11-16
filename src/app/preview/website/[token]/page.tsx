@@ -41,17 +41,17 @@ export default async function WebsiteConceptPreviewPage({
       <main className="px-6 py-12 max-w-3xl mx-auto space-y-10">
         {concept.redesignPitch && (
           <section>
-            <h2 className="text-sm font-medium uppercase tracking-wide text-muted/70 mb-2">Why this concept</h2>
+            <h2 className="text-sm font-semibold tracking-tight uppercase tracking-wide text-muted/70 mb-2">Why this concept</h2>
             <p className="text-base leading-relaxed">{concept.redesignPitch}</p>
           </section>
         )}
 
         {sections.length > 0 && (
           <section>
-            <h2 className="text-sm font-medium uppercase tracking-wide text-muted/70 mb-4">Proposed pages & sections</h2>
+            <h2 className="text-sm font-semibold tracking-tight uppercase tracking-wide text-muted/70 mb-4">Proposed pages & sections</h2>
             <div className="space-y-4">
               {sections.map((s, i) => (
-                <div key={i} className="border border-border rounded-lg p-4">
+                <div key={i} className="border border-border bg-surface-raised rounded-lg p-4">
                   <h3 className="font-medium">{s.title}</h3>
                   <p className="text-sm text-muted mt-1">{s.purpose}</p>
                   <p className="text-sm mt-2">{s.contentSummary}</p>
@@ -63,7 +63,7 @@ export default async function WebsiteConceptPreviewPage({
 
         {concept.styleDirection && (
           <section>
-            <h2 className="text-sm font-medium uppercase tracking-wide text-muted/70 mb-2">Design direction</h2>
+            <h2 className="text-sm font-semibold tracking-tight uppercase tracking-wide text-muted/70 mb-2">Design direction</h2>
             <p className="text-sm leading-relaxed">{concept.styleDirection}</p>
             {palette && (
               <div className="flex gap-3 mt-3">

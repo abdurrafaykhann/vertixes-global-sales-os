@@ -73,7 +73,7 @@ export function OpportunitiesTable() {
         ))}
       </div>
 
-      <div className="rounded-lg border border-border overflow-hidden overflow-x-auto">
+      <div className="rounded-lg border border-border bg-surface-raised overflow-hidden overflow-x-auto">
         <table className="w-full text-sm min-w-[900px]">
           <thead className="bg-surface text-muted text-xs uppercase tracking-wider">
             <tr>

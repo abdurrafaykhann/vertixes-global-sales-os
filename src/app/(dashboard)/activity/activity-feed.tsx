@@ -73,14 +73,14 @@ export function ActivityFeed() {
           No activity yet.
         </div>
       ) : (
-        <div className="rounded-lg border border-border divide-y divide-border">
+        <div className="rounded-lg border border-border bg-surface-raised divide-y divide-border">
           {items.map((a) => (
-            <div key={a.id} className="px-4 py-3 flex gap-3 text-sm">
-              <span className="text-muted whitespace-nowrap w-40 shrink-0">
+            <div key={a.id} className="flex flex-col gap-0.5 px-4 py-3 text-sm sm:flex-row sm:gap-3">
+              <span className="whitespace-nowrap text-muted tabular-nums sm:w-40 sm:shrink-0">
                 {new Date(a.createdAt).toLocaleString()}
               </span>
-              <span className="text-muted whitespace-nowrap w-44 shrink-0">{activityTypeLabel(a.type)}</span>
-              <span className="flex-1">
+              <span className="text-muted sm:w-44 sm:shrink-0 sm:whitespace-nowrap">{activityTypeLabel(a.type)}</span>
+              <span className="min-w-0 flex-1 break-words">
                 {a.company && a.leadId ? (
                   <Link href={`/leads/${a.leadId}`} className="font-medium hover:text-accent">
                     {a.company.name}

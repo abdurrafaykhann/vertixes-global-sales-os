@@ -12,19 +12,19 @@ export function AnalysisSummary({ analysis }: { analysis: ImportAnalysis }) {
   return (
     <div className="flex flex-col gap-4">
       <div className="grid grid-cols-4 gap-3">
-        <div className="rounded-lg border border-border p-3">
+        <div className="rounded-lg border border-border bg-surface-raised p-3">
           <div className="text-xs text-muted uppercase tracking-wider">Total rows</div>
           <div className="text-lg font-semibold mt-1">{analysis.totalRows}</div>
         </div>
-        <div className="rounded-lg border border-border p-3">
+        <div className="rounded-lg border border-border bg-surface-raised p-3">
           <div className="text-xs text-muted uppercase tracking-wider">New leads</div>
           <div className="text-lg font-semibold mt-1 text-success">{analysis.newCount}</div>
         </div>
-        <div className="rounded-lg border border-border p-3">
+        <div className="rounded-lg border border-border bg-surface-raised p-3">
           <div className="text-xs text-muted uppercase tracking-wider">Existing</div>
           <div className="text-lg font-semibold mt-1 text-warning">{analysis.existingCount}</div>
         </div>
-        <div className="rounded-lg border border-border p-3">
+        <div className="rounded-lg border border-border bg-surface-raised p-3">
           <div className="text-xs text-muted uppercase tracking-wider">Invalid</div>
           <div className="text-lg font-semibold mt-1 text-danger">{analysis.invalidCount}</div>
         </div>
@@ -37,7 +37,7 @@ export function AnalysisSummary({ analysis }: { analysis: ImportAnalysis }) {
         </p>
       )}
 
-      <div className="rounded-lg border border-border overflow-hidden overflow-x-auto max-h-96">
+      <div className="rounded-lg border border-border bg-surface-raised overflow-hidden overflow-x-auto max-h-96">
         <table className="w-full text-sm min-w-[700px]">
           <thead className="bg-surface text-muted text-xs uppercase tracking-wider sticky top-0">
             <tr>

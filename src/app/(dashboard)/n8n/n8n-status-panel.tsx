@@ -52,14 +52,14 @@ export function N8nStatusPanel() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="rounded-lg border border-border p-4">
+      <div className="rounded-lg border border-border bg-surface-raised p-4">
         <div className="flex items-center justify-between mb-1">
-          <h2 className="text-sm font-medium">Connection</h2>
+          <h2 className="text-sm font-semibold tracking-tight">Connection</h2>
           <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${STATUS_STYLES[rowStatus]}`}>
             {rowStatus.replace("_", " ")}
           </span>
         </div>
-        <p className="text-xs text-muted mb-3">
+        <p className="mb-3 break-words text-xs text-muted">
           {status.baseUrl ? (
             <>
               Base URL: <span className="font-mono">{status.baseUrl}</span>
@@ -86,9 +86,9 @@ export function N8nStatusPanel() {
         </button>
       </div>
 
-      <div className="rounded-lg border border-border p-4">
-        <h2 className="text-sm font-medium mb-1">Workflow mapping</h2>
-        <p className="text-xs text-muted mb-3">
+      <div className="rounded-lg border border-border bg-surface-raised p-4">
+        <h2 className="text-sm font-semibold tracking-tight mb-1">Workflow mapping</h2>
+        <p className="mb-3 break-words text-xs text-muted">
           Each row is a webhook path the app calls at{" "}
           <span className="font-mono">{"{N8N_BASE_URL}"}/webhook/&lt;path&gt;</span>. n8n reports status back to{" "}
           <span className="font-mono">{status.callbackUrlPattern}</span>, signed with the same webhook secret.

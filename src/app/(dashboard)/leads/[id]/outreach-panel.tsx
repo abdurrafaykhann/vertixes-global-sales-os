@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { OutreachReviewPanel } from "@/components/outreach/outreach-review-panel";
 import type { OutreachQualityCheckData, OutreachStrategyData, OutreachVariantData } from "@/components/outreach/outreach-review-types";
+import { Skeleton } from "@/components/ui/skeleton";
 
 interface FollowUpRow {
   id: string;
@@ -172,13 +173,13 @@ export function OutreachPanel({ leadId }: { leadId: string }) {
   }
 
   if (opportunity === undefined) {
-    return <div className="rounded-lg border border-border p-4 text-sm text-muted">Loading...</div>;
+    return <div role="status" aria-label="Loading"><Skeleton className="h-24" /></div>;
   }
 
   if (!opportunity) {
     return (
-      <div className="rounded-lg border border-border p-4">
-        <h2 className="text-sm font-medium mb-1">Outreach</h2>
+      <div className="rounded-lg border border-border bg-surface-raised p-4">
+        <h2 className="text-sm font-semibold tracking-tight mb-1">Outreach</h2>
         <p className="text-sm text-muted">
           No opportunity scored yet — run Research above first, then an Outreach draft can be
           generated here.
@@ -189,9 +190,9 @@ export function OutreachPanel({ leadId }: { leadId: string }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="rounded-lg border border-border p-4">
+      <div className="rounded-lg border border-border bg-surface-raised p-4">
         <div className="flex items-center justify-between mb-1">
-          <h2 className="text-sm font-medium">Outreach</h2>
+          <h2 className="text-sm font-semibold tracking-tight">Outreach</h2>
           {outreach && (
             <span
               className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${STATUS_STYLES[outreach.status]}`}
@@ -315,8 +316,8 @@ export function OutreachPanel({ leadId }: { leadId: string }) {
       </div>
 
       {rejecting && (
-        <div className="rounded-lg border border-border p-4 flex flex-col gap-3">
-          <h3 className="text-sm font-medium">Reject draft</h3>
+        <div className="rounded-lg border border-border bg-surface-raised p-4 flex flex-col gap-3">
+          <h3 className="text-sm font-semibold tracking-tight">Reject draft</h3>
           <textarea
             value={rejectReason}
             onChange={(e) => setRejectReason(e.target.value)}
@@ -343,8 +344,8 @@ export function OutreachPanel({ leadId }: { leadId: string }) {
       )}
 
       {editing && (
-        <div className="rounded-lg border border-border p-4 flex flex-col gap-3">
-          <h3 className="text-sm font-medium">Edit draft</h3>
+        <div className="rounded-lg border border-border bg-surface-raised p-4 flex flex-col gap-3">
+          <h3 className="text-sm font-semibold tracking-tight">Edit draft</h3>
           <label className="text-xs text-muted flex flex-col gap-1">
             Subject
             <input

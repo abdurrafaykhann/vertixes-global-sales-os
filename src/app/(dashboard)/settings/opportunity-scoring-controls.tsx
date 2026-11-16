@@ -63,7 +63,7 @@ export function OpportunityScoringControls() {
   }
 
   return (
-    <div className="rounded-lg border border-border p-4 flex flex-col gap-4">
+    <div className="rounded-lg border border-border bg-surface-raised p-4 flex flex-col gap-4">
       <div>
         <div className="text-sm font-medium">Opportunity scoring weights</div>
         <p className="text-sm text-muted mt-1">
@@ -92,7 +92,7 @@ export function OpportunityScoringControls() {
         {weightSum !== 100 ? " (must equal 100)" : ""}
       </div>
 
-      <div className="flex items-center gap-4 text-sm">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
         <label className="flex items-center gap-2">
           Medium ≥
           <input

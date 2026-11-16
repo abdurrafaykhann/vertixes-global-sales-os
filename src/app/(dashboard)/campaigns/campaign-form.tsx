@@ -58,9 +58,9 @@ export function CampaignForm({ onCreated }: { onCreated: () => void }) {
   return (
     <form
       onSubmit={submit}
-      className="rounded-lg border border-border p-5 flex flex-col gap-3 max-w-lg"
+      className="rounded-lg border border-border bg-surface-raised p-5 flex flex-col gap-3 max-w-lg"
     >
-      <h2 className="text-sm font-medium">New campaign</h2>
+      <h2 className="text-sm font-semibold tracking-tight">New campaign</h2>
 
       <input
         required

@@ -40,9 +40,9 @@ export function ResearchReportView({ report }: { report: ResearchReportRow }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="rounded-lg border border-border p-4">
+      <div className="rounded-lg border border-border bg-surface-raised p-4">
         <div className="flex items-center justify-between mb-2">
-          <h2 className="text-sm font-medium">Company Summary</h2>
+          <h2 className="text-sm font-semibold tracking-tight">Company Summary</h2>
           {report.researchConfidence !== null && (
             <span className="text-xs text-muted">
               Research confidence: <span className="font-medium">{report.researchConfidence}%</span>
@@ -52,7 +52,7 @@ export function ResearchReportView({ report }: { report: ResearchReportRow }) {
         <p className="text-sm text-muted">{report.summary || "No summary produced."}</p>
       </div>
 
-      <div className="rounded-lg border border-border p-4 grid grid-cols-2 gap-4">
+      <div className="rounded-lg border border-border bg-surface-raised p-4 grid grid-cols-2 gap-4">
         <div>
           <h3 className="text-xs font-medium uppercase tracking-wider text-muted mb-1">
             Business Model
@@ -126,9 +126,9 @@ export function ResearchReportView({ report }: { report: ResearchReportRow }) {
       </div>
 
       {audit && (
-        <div className="rounded-lg border border-border p-4 flex flex-col gap-3">
+        <div className="rounded-lg border border-border bg-surface-raised p-4 flex flex-col gap-3">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-medium">Website Audit</h2>
+            <h2 className="text-sm font-semibold tracking-tight">Website Audit</h2>
             {audit.overallScore !== null && (
               <span className="text-lg font-semibold">{audit.overallScore}/100</span>
             )}
@@ -175,8 +175,8 @@ export function ResearchReportView({ report }: { report: ResearchReportRow }) {
         </div>
       )}
 
-      <div className="rounded-lg border border-border p-4">
-        <h2 className="text-sm font-medium mb-3">
+      <div className="rounded-lg border border-border bg-surface-raised p-4">
+        <h2 className="text-sm font-semibold tracking-tight mb-3">
           Problems / Opportunities ({report.problems.length})
         </h2>
         {report.problems.length === 0 ? (
@@ -236,8 +236,8 @@ export function ResearchReportView({ report }: { report: ResearchReportRow }) {
         )}
       </div>
 
-      <div className="rounded-lg border border-border p-4">
-        <h2 className="text-sm font-medium mb-3">
+      <div className="rounded-lg border border-border bg-surface-raised p-4">
+        <h2 className="text-sm font-semibold tracking-tight mb-3">
           Recommended Solutions ({report.solutionMatches.length})
         </h2>
         {report.solutionMatches.length === 0 ? (
@@ -272,7 +272,7 @@ export function ResearchReportView({ report }: { report: ResearchReportRow }) {
       {report.salesIntelligence && (
         <div className="rounded-lg border border-warning/30 bg-warning/5 p-4 flex flex-col gap-2">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-medium">Internal Sales Intelligence</h2>
+            <h2 className="text-sm font-semibold tracking-tight">Internal Sales Intelligence</h2>
             <span className="text-[10px] uppercase tracking-wider text-warning font-medium">
               Internal only — never shown to the client
             </span>
@@ -330,8 +330,8 @@ export function ResearchReportView({ report }: { report: ResearchReportRow }) {
         </div>
       )}
 
-      <div className="rounded-lg border border-border p-4">
-        <h2 className="text-sm font-medium mb-3">All Evidence ({report.evidence.length})</h2>
+      <div className="rounded-lg border border-border bg-surface-raised p-4">
+        <h2 className="text-sm font-semibold tracking-tight mb-3">All Evidence ({report.evidence.length})</h2>
         {report.evidence.length === 0 ? (
           <p className="text-sm text-muted">No evidence recorded.</p>
         ) : (

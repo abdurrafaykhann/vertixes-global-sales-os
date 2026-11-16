@@ -75,6 +75,12 @@ Vercel (auto-deploy from the production branch) + a hosted Postgres such as Neon
 
 Verified by automated checks (typecheck, lint, 131 unit tests, production build) and by manual runs against a local database: login and throttling, the audit writer, the SSRF-safe fetcher, SendGate with a capturing mail provider (blocks, footer, headers, unsubscribe loop), provenance recording, AI run recording, and the lead page. The research, outreach and reply pipelines were verified live in earlier development sessions but are **not yet covered by end-to-end automated tests**; the research grounding check is unit-tested but has not yet been exercised by a live AI research run.
 
+## Design system
+
+All colour comes from semantic tokens in `src/app/globals.css` (`background`, `surface`, `surface-raised`, `border`, `border-strong`, `foreground`, `muted`, `accent`, `success`, `warning`, `danger`, `info`), defined once each for light and dark and resolved in three states: system preference, explicit light, explicit dark. Components use the tokens through Tailwind classes and never a colour literal, so a theme change is a token change. Text and control pairs were checked against WCAG AA (4.5:1 for text, 3:1 for controls) on every surface.
+
+Shared building blocks live in `src/components/ui` (Button, Badge, Card, Input/Select, Skeleton, EmptyState, StatTile, PageHeader). Use `border-border-strong` for any interactive control (the plain `border` token is for decorative hairlines only), `Skeleton` for loading, and `EmptyState` for empty lists. Dashboard routes have shared loading, error and not-found boundaries.
+
 ## Email compliance
 
 Outreach and follow-up emails are sent only through `SendGate` (`src/server/services/send-gate.ts`), which blocks a message unless **all** of these hold: the address is valid; it is not on the do-not-contact list (address or domain); nobody at the company has unsubscribed; a person approved it (follow-ups also need `FOLLOWUP_AUTOSEND_ENABLED=true` to go unreviewed); and your sender identity and postal address are configured.

@@ -78,9 +78,9 @@ export function WebsiteConceptPanel({ leadId }: { leadId: string }) {
   const latest = concepts?.[0];
 
   return (
-    <div className="rounded-lg border border-border p-4">
+    <div className="rounded-lg border border-border bg-surface-raised p-4">
       <div className="flex items-center justify-between mb-1">
-        <h2 className="text-sm font-medium">Website Concept</h2>
+        <h2 className="text-sm font-semibold tracking-tight">Website Concept</h2>
         {latest && (
           <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${STATUS_STYLES[latest.status]}`}>
             {STATUS_LABELS[latest.status]}

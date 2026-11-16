@@ -24,9 +24,9 @@ export function BatchHistory() {
   if (!batches || batches.length === 0) return null;
 
   return (
-    <div className="rounded-lg border border-border overflow-hidden overflow-x-auto">
+    <div className="rounded-lg border border-border bg-surface-raised overflow-hidden overflow-x-auto">
       <div className="px-4 py-3 border-b border-border">
-        <h2 className="text-sm font-medium">Past Imports</h2>
+        <h2 className="text-sm font-semibold tracking-tight">Past Imports</h2>
       </div>
       <table className="w-full text-sm min-w-[700px]">
         <thead className="bg-surface text-muted text-xs uppercase tracking-wider">

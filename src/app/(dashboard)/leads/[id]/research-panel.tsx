@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ResearchReportView } from "./research-report-view";
 import type { ResearchReportRow, WorkflowRunRow } from "./research-types";
+import { Skeleton } from "@/components/ui/skeleton";
 
 const STAGES = [
   { label: "Research queued", threshold: 0 },
@@ -106,17 +107,15 @@ export function ResearchPanel({ leadId, companyId }: { leadId: string; companyId
 
   if (job === undefined) {
     return (
-      <div className="rounded-lg border border-border p-4 text-sm text-muted">
-        Loading research status...
-      </div>
+      <div role="status" aria-label="Loading"><Skeleton className="h-24" /></div>
     );
   }
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="rounded-lg border border-border p-4 flex items-center justify-between">
+      <div className="rounded-lg border border-border bg-surface-raised p-4 flex items-center justify-between">
         <div>
-          <h2 className="text-sm font-medium">Research</h2>
+          <h2 className="text-sm font-semibold tracking-tight">Research</h2>
           <p className="text-xs text-muted mt-0.5">
             {!job && "No research has been run for this company yet."}
             {job?.status === "QUEUED" && "Queued..."}
@@ -147,7 +146,7 @@ export function ResearchPanel({ leadId, companyId }: { leadId: string; companyId
       </div>
 
       {job && (job.status === "QUEUED" || job.status === "RUNNING") && (
-        <div className="rounded-lg border border-border p-4">
+        <div className="rounded-lg border border-border bg-surface-raised p-4">
           <StageChecklist job={job} />
         </div>
       )}

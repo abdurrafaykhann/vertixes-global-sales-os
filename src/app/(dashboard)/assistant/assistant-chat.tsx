@@ -262,7 +262,7 @@ export function AssistantChat() {
         </p>
       </div>
 
-      <div ref={listRef} className="flex-1 overflow-y-auto rounded-lg border border-border p-4 flex flex-col gap-4">
+      <div ref={listRef} className="flex-1 overflow-y-auto rounded-lg border border-border bg-surface-raised p-4 flex flex-col gap-4">
         {messages.map((m) => (
           <div key={m.id} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
             <div

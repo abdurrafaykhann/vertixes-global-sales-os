@@ -44,7 +44,7 @@ export function CaseStudiesView() {
           </div>
         )}
         {caseStudies.map((cs) => (
-          <div key={cs.id} className="rounded-lg border border-border p-4 flex flex-col gap-2">
+          <div key={cs.id} className="rounded-lg border border-border bg-surface-raised p-4 flex flex-col gap-2">
             <div className="flex items-center justify-between">
               <h2 className="font-medium">{cs.title}</h2>
               <span className="text-xs text-muted">

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/server/auth";
-import { retryResearch } from "@/server/services/research";
+import { retryResearch } from "@/server/services/research-launch";
 
 export async function POST(
   _req: Request,

@@ -15,11 +15,32 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
+
+    # A throwaway Postgres for the integration tests (job engine, recovery sweep, SendGate). It exists
+    # only for this run; nothing here ever touches a real database.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: vertixes_ci_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+
     env:
-      # Placeholders only: nothing in CI connects to a database or sends mail.
+      # Placeholder for `next build`; the build never connects to a database.
       DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
       AUTH_SECRET: ci-only-secret-not-used-anywhere-else
+      # The database name must end in "_test": the test setup refuses anything else.
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/vertixes_ci_test
+
     steps:
       - uses: actions/checkout@v4
 
@@ -37,7 +58,13 @@ jobs:
       - name: Lint
         run: npm run lint
 
-      - name: Unit tests
+      # Also proves every migration applies cleanly to an empty database.
+      - name: Apply migrations to the test database
+        run: npx prisma migrate deploy
+        env:
+          DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+
+      - name: Tests (unit + integration)
         run: npm test
 
       - name: Build

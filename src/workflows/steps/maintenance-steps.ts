@@ -1,0 +1,46 @@
+import { checkInboxAndClassify } from "@/server/services/conversations";
+import { runDueFollowUps } from "@/server/services/outreach";
+import { recoverStuckWork, type RecoverySummary } from "@/server/services/job-recovery";
+import { startBulkJobRunner } from "@/server/services/background-jobs";
+import { startResearchRunner } from "@/server/services/research-launch";
+
+export type InboxPollResult =
+  | { status: "ok"; processed: number; escalated: number; unmatched: number; total: number }
+  | { status: "skipped"; reason: string };
+
+/**
+ * Polls every configured inbox and classifies replies. Mail is only READ (never flagged), and drafted
+ * replies still need a person's approval. Not being configured is a normal state, not an error.
+ */
+export async function pollInboxStep(): Promise<InboxPollResult> {
+  "use step";
+  try {
+    const r = await checkInboxAndClassify();
+    return { status: "ok", ...r };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    if (/not configured/i.test(message) || /no .*inbox/i.test(message)) return { status: "skipped", reason: message };
+    throw err; // a real failure: let the step retry
+  }
+}
+
+/**
+ * Sends due follow-ups only if unreviewed auto-send is explicitly enabled; otherwise they stay scheduled
+ * (SendGate also refuses them independently). Always safe to run.
+ */
+export async function followUpScanStep(): Promise<{
+  processed: number;
+  sent: number;
+  stopped: number;
+  failed: number;
+  skippedAutoSendOff: number;
+}> {
+  "use step";
+  return runDueFollowUps();
+}
+
+/** Restarts drivers for background jobs and research runs that went quiet. */
+export async function recoverStuckStep(): Promise<RecoverySummary> {
+  "use step";
+  return recoverStuckWork({ startJobRunner: startBulkJobRunner, startResearchRunner });
+}

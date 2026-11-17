@@ -429,6 +429,9 @@ model WorkflowRun {
   finishedAt     DateTime?
   errorMessage   String?
   retryCount     Int            @default(0)
+  // Lease: while in the future, one worker is advancing this run and others must back off.
+  // Expires on its own if that worker dies, so a killed stage is resumable (M3).
+  leaseUntil     DateTime?
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
 
@@ -1225,6 +1228,8 @@ model BackgroundJob {
   startedAt      DateTime?
   completedAt    DateTime?
   lastTickAt     DateTime?
+  // Lease: while in the future, one worker owns the current tick; others must back off.
+  leaseUntil     DateTime?
   createdAt      DateTime            @default(now())
   updatedAt      DateTime            @updatedAt
 

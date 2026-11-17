@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/server/auth";
 import { startResearchSchema } from "@/lib/validation/research";
-import { startResearch } from "@/server/services/research";
+import { startResearch } from "@/server/services/research-launch";
 import { listWorkflowRunsForLead } from "@/server/services/research-retrieval";
 
 // The full research pipeline this schedules via after() (business

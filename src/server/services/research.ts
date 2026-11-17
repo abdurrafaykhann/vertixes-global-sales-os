@@ -1,4 +1,3 @@
-import { hmacHex, verifyHmacToken } from "@/server/security/secrets";
 import { groundEvidence } from "./grounding";
 import { db } from "@/server/db";
 import * as cheerio from "cheerio";
@@ -18,77 +17,15 @@ import { ensureSolutionMatches } from "./solution-matching";
 import { ensureSalesIntelligence } from "./sales-intelligence";
 import { computeOpportunity } from "./opportunity-engine";
 import { computeWebsiteOpportunity } from "./website-opportunity";
-import { triggerN8nWorkflow } from "./n8n-trigger";
 import type { Prisma, WorkflowRun } from "@prisma/client";
-import { after } from "next/server";
-import { getAppBaseUrl } from "@/lib/app-url";
 
 const MAX_PAGE_TEXT_CHARS = 6000;
 
-// Confirmed live: the full research chain (website audit + business
-// research + problem discovery + solution matching + sales intelligence
-// + opportunity scoring — 4-5 sequential AI calls plus real network
-// fetches) can exceed even a 60s serverless budget, getting hard-killed
-// mid-flight before ever reaching a terminal status. Same self-chaining
-// pattern as background-jobs.ts: the pipeline runs as two checkpointed
-// stages instead of one atomic call, each its own bounded invocation
-// that fires the next stage itself before it exits. Signing/dispatch
-// logic is deliberately duplicated from background-jobs.ts rather than
-// shared — that code is already proven live and this keeps changes to
-// it at zero risk.
-function signResearchContinue(jobId: string): string {
-  return hmacHex(`research:${jobId}`); // throws if AUTH_SECRET is unset — no literal fallback (audit F-13)
-}
-
-export function verifyResearchContinueToken(jobId: string, token: string | null): boolean {
-  return verifyHmacToken(`research:${jobId}`, token);
-}
-
-/**
- * Deliberately NOT wrapped in after() — unlike background-jobs.ts's
- * triggerTick. Reason: this can be reached from
- * runResearchAndAwaitCompletion, which synchronously polls the
- * WorkflowRun status in a loop within the SAME invocation right after
- * calling this. after() only fires once THIS invocation's response is
- * fully sent, but that can't happen until the poll loop resolves —
- * which needs this dispatch to have actually fired. Wrapping it in
- * after() here would deadlock: the poll loop would spin for its full
- * timeout while the continuation that would advance the job sits
- * queued behind it. A direct, immediately-dispatched fetch (still
- * bounded to an 8s wait before we stop waiting on it, same reasoning
- * as triggerTick) works correctly from every calling context.
- */
-/**
- * Public entry point for nudging a research pipeline from OUTSIDE this
- * module (background-jobs.ts's AUTO_PIPELINE research stage) —
- * dispatches over HTTP rather than calling runResearchPipeline
- * in-process. Confirmed live: an in-process, un-awaited, fire-and-
- * forget call has no after()/waitUntil protection, so the platform can
- * freeze the caller's invocation before the nudge gets to do any real
- * work at all — the exact same class of bug as the deadlock this
- * module's own self-chain hit before it shipped. Callers should await
- * this (it's bounded to ~8s, same as the internal self-chain dispatch)
- * rather than leaving it unawaited.
- */
-export async function nudgeResearchPipeline(jobId: string): Promise<void> {
-  await triggerResearchContinue(jobId);
-}
-
-async function triggerResearchContinue(jobId: string) {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 8000);
-  try {
-    await fetch(`${getAppBaseUrl()}/api/research/${jobId}/continue`, {
-      method: "POST",
-      headers: { "x-research-token": signResearchContinue(jobId) },
-      signal: controller.signal,
-    });
-  } catch {
-    // Aborting our own wait after dispatch is expected, not an error.
-  } finally {
-    clearTimeout(timeout);
-  }
-}
+// Research runs as three checkpointed stages (A: audit + research summary, B: problem discovery,
+// C: scoring + solution match + sales intelligence). Each stage persists its result, and
+// advanceResearchPipeline() re-derives the next stage from that persisted state — so it is
+// idempotent and resumable. A durable workflow (src/workflows/research.ts) or a bulk job tick
+// calls it repeatedly; nothing here chains itself over HTTP any more.
 
 function htmlToText(html: string): string {
   const $ = cheerio.load(html);
@@ -97,14 +34,11 @@ function htmlToText(html: string): string {
 }
 
 /**
- * Starts a research job for a lead's company and returns immediately —
- * the pipeline runs detached (fire-and-forget) so the API response
- * never blocks on a long process. This is the same shape n8n would
- * eventually call into: create the job row, do the work, update the
- * row. PostgreSQL stays the source of truth either way — see
- * docs/workflows.md.
+ * Creates the WorkflowRun row for a lead's research and marks the lead PENDING. It does NOT run
+ * anything: the caller decides what drives it (research-launch.ts starts a durable workflow; a bulk
+ * job tick advances it directly). PostgreSQL stays the source of truth either way.
  */
-export async function startResearch(leadId: string) {
+export async function createResearchRun(leadId: string, via?: string) {
   const lead = await db.lead.findUnique({ where: { id: leadId }, include: { company: true } });
   if (!lead) throw new Error("Lead not found");
 
@@ -119,106 +53,15 @@ export async function startResearch(leadId: string) {
     companyId: lead.companyId,
     leadId: lead.id,
     type: "RESEARCH_STARTED",
-    message: `Research started for ${lead.company.name}.`,
-  });
-
-  after(async () => {
-    try {
-      await runOrTriggerResearch(job.id, lead.companyId, lead.company.website, lead.id);
-    } catch (err) {
-      console.error(`Research pipeline ${job.id} crashed:`, err);
-    }
+    message: `Research started for ${lead.company.name}${via ? ` (${via})` : ""}.`,
   });
 
   return job;
 }
 
-/**
- * Same as startResearch(), but awaits the pipeline to a terminal state
- * before returning — for a caller that's already running detached
- * (e.g. the CSV auto-pipeline orchestrator) and needs to know research
- * genuinely finished before starting the next stage (Outreach). Bounds
- * the wait at 5 minutes so a stuck job can't hang the caller forever;
- * covers both the in-process executor (already synchronous by the time
- * runOrTriggerResearch resolves) and an n8n-driven run (polls until the
- * n8n callback marks it COMPLETED/FAILED).
- */
-export async function runResearchAndAwaitCompletion(
-  leadId: string,
-): Promise<{ jobId: string; status: string; errorMessage: string | null }> {
-  const lead = await db.lead.findUnique({ where: { id: leadId }, include: { company: true } });
-  if (!lead) throw new Error("Lead not found");
-
-  const job = await createWorkflowRun({
-    workflowType: "COMPANY_RESEARCH",
-    companyId: lead.companyId,
-    leadId: lead.id,
-  });
-
-  await db.lead.update({ where: { id: leadId }, data: { researchStatus: "PENDING" } });
-  await logActivity({
-    companyId: lead.companyId,
-    leadId: lead.id,
-    type: "RESEARCH_STARTED",
-    message: `Research started for ${lead.company.name} (auto-pipeline).`,
-  });
-
-  try {
-    await runOrTriggerResearch(job.id, lead.companyId, lead.company.website, lead.id);
-  } catch (err) {
-    console.error(`Research pipeline ${job.id} crashed:`, err);
-  }
-
-  const timeoutMs = 5 * 60 * 1000;
-  const staleMs = 50_000; // margin below the continue route's 60s maxDuration — see background-jobs.ts's TICK_STALE_MS for the same reasoning
-  const start = Date.now();
-  let finalJob = await getWorkflowRun(job.id);
-  let lastProgressAt = Date.now();
-  let lastSeenUpdatedAt = finalJob?.updatedAt.getTime() ?? 0;
-
-  while (finalJob && (finalJob.status === "QUEUED" || finalJob.status === "RUNNING") && Date.now() - start < timeoutMs) {
-    await new Promise((resolve) => setTimeout(resolve, 3000));
-    finalJob = await getWorkflowRun(job.id);
-
-    const updatedAt = finalJob?.updatedAt.getTime() ?? lastSeenUpdatedAt;
-    if (updatedAt !== lastSeenUpdatedAt) {
-      lastSeenUpdatedAt = updatedAt;
-      lastProgressAt = Date.now();
-    } else if (finalJob && Date.now() - lastProgressAt > staleMs) {
-      // No progress in a while — the previous stage's continuation
-      // dispatch likely failed silently (same transient issue seen
-      // with background jobs). Nudge it directly rather than over
-      // HTTP, since we're already inside a server context.
-      lastProgressAt = Date.now();
-      runResearchPipeline(job.id).catch((err) => console.error(`Research self-heal for ${job.id} failed:`, err));
-    }
-  }
-
-  return { jobId: job.id, status: finalJob?.status ?? "FAILED", errorMessage: finalJob?.errorMessage ?? null };
-}
-
-/**
- * Tries n8n first (when configured and a "research" webhook is wired
- * up there) — same public interface either way, per docs/workflows.md
- * §n8n integration boundary. n8n then drives the job to completion by
- * calling POST /api/workflows/[id]/callback and writing the resulting
- * ResearchReport/Evidence/Problem rows directly to Postgres itself.
- * Falls back to the in-process pipeline otherwise, so Research keeps
- * working exactly as before whenever n8n isn't configured, or isn't
- * wired up for this particular step yet.
- */
-async function runOrTriggerResearch(jobId: string, companyId: string, website: string | null, leadId: string | null) {
-  try {
-    const triggered = await triggerN8nWorkflow("research", jobId, { companyId, website, leadId });
-    if (triggered) return;
-  } catch (err) {
-    console.error(`n8n research trigger failed for job ${jobId}, falling back to in-process:`, err);
-  }
-  await runResearchPipeline(jobId);
-}
-
-export async function retryResearch(jobId: string) {
-  const previous = await getWorkflowRun(jobId);
+/** Creates the replacement run for a previous attempt (retry count + 1). Like createResearchRun, runs nothing. */
+export async function createRetryRun(previousJobId: string) {
+  const previous = await getWorkflowRun(previousJobId);
   if (!previous) throw new Error("Job not found");
 
   const job = await createWorkflowRun({
@@ -238,19 +81,10 @@ export async function retryResearch(jobId: string) {
     });
   }
 
-  after(async () => {
-    try {
-      const company = await db.company.findUnique({ where: { id: previous.companyId } });
-      await runOrTriggerResearch(job.id, previous.companyId, company?.website ?? null, previous.leadId);
-    } catch (err) {
-      console.error(`Research pipeline ${job.id} crashed:`, err);
-    }
-  });
-
   return job;
 }
 
-async function markFailed(
+export async function markFailed(
   jobId: string,
   leadId: string | null,
   companyId: string,
@@ -273,52 +107,80 @@ async function markFailed(
   });
 }
 
+/** A stage is at most one function invocation, so the lease just has to outlive it. */
+const RESEARCH_LEASE_MS = 6 * 60 * 1000;
+
 /**
- * Stage dispatcher — figures out which of the 3 checkpointed stages
- * this job still needs (by what's already persisted, not by anything
- * remembered in memory) and runs exactly that one, then either
- * finishes/fails or self-triggers the next stage. Safe to call
- * repeatedly for the same jobId: a stage that already completed is
- * skipped, matching the same idempotent-resume pattern used for
- * AUTO_PIPELINE jobs in background-jobs.ts.
+ * continue   another stage remains — call again
+ * completed  research finished
+ * failed     research failed (the run row holds the reason)
+ * busy       another worker holds the lease right now — wait and call again
+ * noop       no such run
  */
-export async function runResearchPipeline(jobId: string) {
+export type ResearchAdvance = "continue" | "completed" | "failed" | "busy" | "noop";
+
+function terminalAdvance(status: string): ResearchAdvance | null {
+  if (status === "COMPLETED") return "completed";
+  if (status === "FAILED") return "failed";
+  return null;
+}
+
+/**
+ * Runs exactly ONE research stage under a lease, then reports what to do next. It figures out which
+ * of the three stages the run still needs from what is already persisted (never from memory), so it
+ * is safe to call repeatedly and to resume after a crash: a stage that already completed is skipped,
+ * and a stage killed mid-way is redone when its lease expires. Two concurrent callers cannot run the
+ * same stage — the second gets "busy".
+ */
+export async function advanceResearchPipeline(jobId: string): Promise<ResearchAdvance> {
   const job = await getWorkflowRun(jobId);
-  if (!job || job.status === "COMPLETED" || job.status === "FAILED") return;
+  if (!job) return "noop";
+  const already = terminalAdvance(job.status);
+  if (already) return already;
 
-  const company = await db.company.findUnique({ where: { id: job.companyId } });
-  if (!company) {
-    await markFailed(jobId, job.leadId, job.companyId, "unknown company", "Company not found.");
-    return;
+  const now = new Date();
+  const lease = new Date(now.getTime() + RESEARCH_LEASE_MS);
+  const claim = await db.workflowRun.updateMany({
+    where: { id: jobId, status: { in: ["QUEUED", "RUNNING"] }, OR: [{ leaseUntil: null }, { leaseUntil: { lt: now } }] },
+    data: { leaseUntil: lease },
+  });
+  if (claim.count === 0) {
+    const current = await getWorkflowRun(jobId);
+    return (current && terminalAdvance(current.status)) || "busy";
   }
 
-  const report = await db.researchReport.findFirst({ where: { workflowRunId: jobId } });
+  try {
+    const company = await db.company.findUnique({ where: { id: job.companyId } });
+    if (!company) {
+      await markFailed(jobId, job.leadId, job.companyId, "unknown company", "Company not found.");
+      return "failed";
+    }
 
-  if (!report) {
-    const created = await runResearchStageA(jobId, job, company);
-    if (!created) return; // stage A failed and already called markFailed
-    await triggerResearchContinue(jobId);
-    return;
+    const report = await db.researchReport.findFirst({ where: { workflowRunId: jobId } });
+
+    if (!report) {
+      await runResearchStageA(jobId, job, company); // on failure it has already called markFailed
+    } else {
+      // "Problems found" can't distinguish "discovery hasn't run yet" from "ran and found none" (a
+      // valid outcome) — the workflow's own recorded stage is unambiguous. "Identifying problems" is
+      // set as stage B STARTS (so a kill mid-AI-call still shows it); "Problems identified" is the
+      // real completion checkpoint, one step later.
+      const stageOrder = ["Evidence collected", "Identifying problems", "Problems identified", "Matching solutions", "Building sales intelligence", "Scoring opportunity", "Research complete"];
+      const stageIndex = stageOrder.indexOf(job.currentStage ?? "");
+
+      if (stageIndex < stageOrder.indexOf("Problems identified")) {
+        await runResearchStageB(jobId, job, company, report); // on failure it has already called markFailed
+      } else {
+        await runResearchStageC(jobId, job, company, report);
+      }
+    }
+
+    const after = await getWorkflowRun(jobId);
+    return (after && terminalAdvance(after.status)) || "continue";
+  } finally {
+    // Release only our own lease (a replacement owner's lease must not be cleared).
+    await db.workflowRun.updateMany({ where: { id: jobId, leaseUntil: lease }, data: { leaseUntil: null } });
   }
-
-  // "Problems found" can't distinguish "discovery hasn't run yet" from
-  // "discovery ran and genuinely found none" (a valid, expected
-  // outcome) — the workflow's own recorded stage is unambiguous and
-  // already tracked for the UI, so use that to resume correctly.
-  // "Identifying problems" is set as stage B STARTS (so a kill mid-AI-
-  // call still shows that as the current stage) — "Problems identified"
-  // is the real completion checkpoint, one step later.
-  const stageOrder = ["Evidence collected", "Identifying problems", "Problems identified", "Matching solutions", "Building sales intelligence", "Scoring opportunity", "Research complete"];
-  const stageIndex = stageOrder.indexOf(job.currentStage ?? "");
-
-  if (stageIndex < stageOrder.indexOf("Problems identified")) {
-    const ok = await runResearchStageB(jobId, job, company, report);
-    if (!ok) return; // stage B failed and already called markFailed
-    await triggerResearchContinue(jobId);
-    return;
-  }
-
-  await runResearchStageC(jobId, job, company, report);
 }
 
 async function runResearchStageA(
@@ -679,7 +541,7 @@ async function runResearchStageB(
 // still exceed the tick budget for some companies — a nudged retry
 // just restarts stage C from scratch and hits the same wall forever,
 // since neither has its own internal checkpoint. Rather than split
-// them into yet more self-chained stages, cap the time actually spent
+// them into yet more stages, cap the time actually spent
 // on them: past this, skip whatever's left and finalize anyway. Both
 // are non-critical enrichment (their own try/catch already treats a
 // failure as non-fatal) — unlike opportunity scoring just below, which

@@ -49,7 +49,8 @@ Minimum `.env`: `DATABASE_URL`, `AUTH_SECRET` (`npx auth secret`), and `SEED_ADM
 | `npm run dev` / `build` / `start` | Run, build, serve |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run lint` | ESLint |
-| `npm test` | Vitest unit tests |
+| `npm test` | Vitest unit tests (integration tests are skipped unless `TEST_DATABASE_URL` is set) |
+| `npm run test:int` | Everything, including real-Postgres integration tests, against a scratch `*_test` database it creates and migrates for you |
 | `npm run db:migrate` | Create/apply a dev migration |
 | `npm run db:seed` | Seed admin user, demo CRM data, agent inventory |
 
@@ -67,9 +68,18 @@ CI (`.github/workflows/ci.yml`) runs typecheck, lint, tests, build and a critica
 - Login is throttled (8 failures per 15 minutes per email) and privileged actions (approve, send, bulk delete, auto-send, login) are recorded in `AuditLog`.
 - Inbox polling never changes message flags on the connected mailbox.
 
+## Background work
+
+Long-running work (bulk lead jobs, company research, the scheduled heartbeat) runs as **durable workflows** built on the [Workflow SDK](https://workflow-sdk.dev) (`src/workflows`). Each unit of work is a persisted, retried step, so progress survives crashes and redeploys.
+
+- **Bulk jobs** (`background-job-tick.ts`): one lease-protected tick per step. A lease means two workers can never process the same lead, a worker that dies releases its work when the lease expires, and a cancelled job can't be overwritten by a tick already in flight.
+- **Research** (`research.ts`): three checkpointed stages; the next stage is always derived from what is already saved, so it is idempotent and resumable.
+- **Heartbeat:** one Vercel Schedule (`vercel.json`, every 15 minutes, the Hobby minimum) calls `/api/internal/maintenance`, which starts a workflow that (1) restarts jobs and research runs that have gone quiet, (2) polls the inbox, and (3) runs the follow-up scan. The route refuses every request unless `CRON_SECRET` is set. Follow-ups still only send if `FOLLOWUP_AUTOSEND_ENABLED=true`.
+- **Why a recovery sweep exists:** in local development a killed server does not resume in-flight workflow runs (verified: a job killed at 255/300 stayed frozen). The sweep restarts it and it completes with no duplicate results. Whether Vercel's managed runtime recovers on its own is not verified, and the design doesn't depend on it.
+
 ## Deployment
 
-Vercel (auto-deploy from the production branch) + a hosted Postgres such as Neon. Set the same environment variables in the Vercel project. **Apply migrations before or with each deploy:** `npx prisma migrate deploy` against the production `DATABASE_URL`. Automating this in CI is on the roadmap; today it is a manual step.
+Vercel (auto-deploy from the production branch) + a hosted Postgres such as Neon. Set the same environment variables in the Vercel project, including `CRON_SECRET` (16+ random characters) for the heartbeat. **Apply migrations before or with each deploy:** `npx prisma migrate deploy` against the production `DATABASE_URL`. Automating this is on the roadmap; today it is a manual step. Hobby limits that shaped the design: schedules run at most every 15 minutes with up to 15 minutes of jitter and 5,000 runs per billing period, so one schedule does all the periodic work.
 
 ## What works today
 
@@ -101,7 +111,7 @@ Compliance requirements differ by country and change over time. This software pr
 - Unmatched inbound mail (bounces, replies from another address) is counted but not stored.
 - Lead scores are stored without their reasoning (planned with the scoring rework).
 - No pagination on the leads table; no roles enforced beyond a single admin.
-- Background work uses a home-grown self-chaining runtime; replacement with a durable job runner is planned.
+- The durable workflows have been run end to end locally, but **not yet on Vercel itself**: schedule validity, `CRON_SECRET` delivery and the managed workflow runtime are verified only by the platform's docs until the first deploy.
 - 7 high-severity advisories remain in the auth, Prisma and nodemailer dependency chains (no safe in-range fix).
 
 ## Documentation

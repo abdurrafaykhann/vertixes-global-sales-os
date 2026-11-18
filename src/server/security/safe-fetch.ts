@@ -30,6 +30,9 @@ const DEFAULT_MAX_BYTES = 2 * 1024 * 1024;
 const DEFAULT_MAX_REDIRECTS = 5;
 const ROBOTS_TTL_MS = 60 * 60 * 1000;
 const ROBOTS_MAX_BYTES = 512 * 1024;
+// A robots.txt we couldn't load (timeout/5xx) is still treated as "disallow" (RFC 9309), but only briefly, so one
+// slow response doesn't block a site for an hour.
+const ROBOTS_FAILURE_TTL_MS = 60 * 1000;
 
 export class UnsafeUrlError extends Error {
   constructor(message: string) {
@@ -431,7 +434,7 @@ async function loadRobots(origin: string): Promise<RobotsEntry> {
   if (cached && cached.expires > Date.now()) return cached;
 
   const res = await safeFetchText(`${origin}/robots.txt`, {
-    timeoutMs: 5000,
+    timeoutMs: 8000,
     maxBytes: ROBOTS_MAX_BYTES,
     accept: "text/plain,*/*;q=0.5",
     allowedContentTypes: /./,
@@ -441,7 +444,7 @@ async function loadRobots(origin: string): Promise<RobotsEntry> {
   const expires = Date.now() + ROBOTS_TTL_MS;
   if (res.ok && res.text !== null) entry = { expires, mode: "rules", groups: parseRobots(res.text) };
   else if (res.status !== null && res.status >= 400 && res.status < 500) entry = { expires, mode: "allow-all" }; // no robots.txt
-  else entry = { expires, mode: "disallow-all" }; // 5xx / unreachable: RFC 9309 says assume disallow
+  else entry = { expires: Date.now() + ROBOTS_FAILURE_TTL_MS, mode: "disallow-all" }; // 5xx / unreachable: RFC 9309 says assume disallow
   robotsCache.set(origin, entry);
   return entry;
 }

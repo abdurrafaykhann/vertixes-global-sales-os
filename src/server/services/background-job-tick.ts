@@ -4,6 +4,7 @@ import { advanceResearchPipeline, createResearchRun } from "./research";
 import { qualifyLead } from "./lead-qualification";
 import { generateOutreachDraft, OutreachQualityError, OutreachQcRejectedError } from "./outreach";
 import { logActivity } from "./activity";
+import { enrichLead } from "./enrichment/enrich-lead";
 
 /**
  * The bulk-job engine: ONE unit of work per call ("tick"). A durable workflow
@@ -127,6 +128,18 @@ export async function processOneStage(kind: BackgroundJobKind, leadId: string): 
   }
 
   if (kind === "RESEARCH") return advanceResearch(leadId, companyName);
+
+  if (kind === "ENRICH") {
+    // Enrichment is a single unit of work. "No website" / "unreachable" are reported as failures so the
+    // job result is honest about which leads could not be enriched and why; "nothing new" is a success.
+    try {
+      const r = await enrichLead(leadId);
+      const ok = r.status === "enriched" || r.status === "nothing_new";
+      return { leadDone: true, entry: { leadId, companyName, ok, error: ok ? null : r.message } };
+    } catch (err) {
+      return { leadDone: true, entry: { leadId, companyName, ok: false, error: errMsg(err) } };
+    }
+  }
 
   // AUTO_PIPELINE, one stage at a time.
   if (lead.leadScore == null) {

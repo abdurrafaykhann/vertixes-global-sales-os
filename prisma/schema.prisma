@@ -143,6 +143,11 @@ model Contact {
   instagramUrl       String?
   sourceUrl          String?
   isVerified         Boolean          @default(false)
+  // Enrichment checks (M4). A role account is a shared mailbox (info@, sales@); MX status means the domain
+  // can receive mail — never that this particular mailbox exists.
+  isRoleAccount      Boolean          @default(false)
+  emailMxStatus      EmailMxStatus    @default(UNCHECKED)
+  emailCheckedAt     DateTime?
   // AI-assessed from name/jobTitle only — UNKNOWN whenever there's no
   // real named contact on file (e.g. a "General Contact" placeholder).
   // Never guessed from company data alone. See lead-qualification.ts.
@@ -155,6 +160,13 @@ model Contact {
 
   @@index([companyId])
   @@index([email])
+}
+
+enum EmailMxStatus {
+  UNCHECKED
+  MX_FOUND
+  NO_MX
+  INVALID_SYNTAX
 }
 
 enum CampaignStatus {
@@ -1202,6 +1214,7 @@ enum BackgroundJobKind {
   RESEARCH
   QUALIFY
   AUTO_PIPELINE
+  ENRICH
 }
 
 enum BackgroundJobStatus {

@@ -15,6 +15,8 @@ import { buttonClasses } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { StatTile } from "@/components/ui/stat-tile";
+import { EnrichButton } from "./enrich-button";
+import { computeCompleteness } from "@/server/services/enrichment/completeness";
 
 function formatActivityType(type: string) {
   return type.replaceAll("_", " ").toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
@@ -58,6 +60,14 @@ export default async function LeadDetailPage({
   });
   const factFor = (contactId: string, field: string) =>
     facts.find((f) => f.entityId === contactId && f.field === field) ?? null;
+
+  const completeness = computeCompleteness({
+    website: company.website,
+    industry: company.industry,
+    location: company.location,
+    description: company.description,
+    contacts: company.contacts,
+  });
 
   return (
     <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-6 p-4 sm:p-6 lg:p-8">
@@ -108,7 +118,26 @@ export default async function LeadDetailPage({
 
         <div className="flex min-w-0 flex-col gap-6">
           <Card>
-            <CardHeader title="Contacts" />
+            <CardHeader title="Contacts" action={<EnrichButton leadId={lead.id} hasWebsite={Boolean(company.website)} />} />
+            <div className="border-b border-border px-5 py-3 text-[13px]">
+              <div className="flex items-center justify-between">
+                <span className="font-medium">Data completeness</span>
+                <span className="tabular-nums text-muted">{completeness.score}%</span>
+              </div>
+              <div
+                role="progressbar"
+                aria-label="Data completeness"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={completeness.score}
+                className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface"
+              >
+                <div className="h-full rounded-full bg-accent" style={{ width: `${completeness.score}%` }} />
+              </div>
+              {completeness.missing.length > 0 && (
+                <p className="mt-1.5 text-xs text-muted">Missing: {completeness.missing.join(", ")}</p>
+              )}
+            </div>
             {company.contacts.length === 0 ? (
               <EmptyState
                 title="No contacts yet"
@@ -124,6 +153,20 @@ export default async function LeadDetailPage({
                     </div>
                     <div className="break-all text-[13px] text-muted">{c.email ?? "No email on file"}</div>
                     <ProvenanceBadge fact={factFor(c.id, "email")} />
+                    {c.email && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {c.isRoleAccount && <Badge title="A shared mailbox (info@, sales@) rather than a named person">Shared mailbox</Badge>}
+                        {c.emailMxStatus === "MX_FOUND" && <Badge tone="success" title="The domain can receive email. This does not confirm the mailbox exists.">Domain accepts email</Badge>}
+                        {c.emailMxStatus === "NO_MX" && <Badge tone="danger" title="No mail server found for this domain">Domain can&apos;t receive email</Badge>}
+                        {c.emailMxStatus === "INVALID_SYNTAX" && <Badge tone="danger">Invalid address</Badge>}
+                      </div>
+                    )}
+                    {c.phone && (
+                      <>
+                        <div className="text-[13px] text-muted">{c.phone}</div>
+                        <ProvenanceBadge fact={factFor(c.id, "phone")} />
+                      </>
+                    )}
                   </li>
                 ))}
               </ul>

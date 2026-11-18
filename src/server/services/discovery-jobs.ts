@@ -104,6 +104,22 @@ async function enrichMissingContacts(candidates: DiscoveryCandidate[]): Promise<
   );
 }
 
+/**
+ * Where a provider-supplied email/phone came from. A discovery payload can only ever claim
+ * UNVERIFIED provider data (never VERIFIED), and only an http(s) record URL is kept as its source.
+ */
+function providerProvenance(c: DiscoveryCandidate, fallbackProvider?: string | null): IngestContactInput["provenance"] {
+  const url = c.sourceRecordId && /^https?:\/\//i.test(c.sourceRecordId) ? c.sourceRecordId : null;
+  if (!url) return undefined;
+  const descriptor = {
+    method: "PROVIDER_DATA" as const,
+    status: "UNVERIFIED" as const,
+    sourceName: c.sourceProvider ?? fallbackProvider ?? null,
+    sourceUrl: url,
+  };
+  return { ...(c.email ? { email: descriptor } : {}), ...(c.phone ? { phone: descriptor } : {}) };
+}
+
 function provenanceFromScrape(c: DiscoveryCandidate): IngestContactInput["provenance"] {
   const info = scrapeInfo.get(c);
   if (!info) return undefined;
@@ -147,10 +163,10 @@ export async function ingestDiscoveryBatch(input: {
       continue;
     }
 
-    // Only keep contactable leads — a real email or phone, either
-    // supplied by the discovery provider or found above via
-    // enrichMissingContacts(). Not an error, just not qualified.
-    if (!c.email && !c.phone) {
+    // Keep a lead if there is anything to work with: a real email or phone (from the provider or found
+    // by enrichMissingContacts()), or at least a website the enrichment step can search for contacts.
+    // A candidate with none of those can't be reached or researched. Not an error, just not qualified.
+    if (!c.email && !c.phone && !c.website) {
       filtered++;
       continue;
     }
@@ -175,7 +191,8 @@ export async function ingestDiscoveryBatch(input: {
                 email: c.email ?? undefined,
                 phone: c.phone ?? undefined,
                 linkedinUrl: c.linkedin ?? undefined,
-                provenance: provenanceFromScrape(c),
+                // Provider-supplied values cite their source; values our scraper found override that.
+                provenance: { ...providerProvenance(c, input.sourceProvider), ...provenanceFromScrape(c) },
               }
             : undefined,
         campaignId: input.campaignId ?? undefined,

@@ -125,6 +125,8 @@ export function LeadsTable() {
   const [bulkStatus, setBulkStatus] = useState("");
   const [researching, setResearching] = useState(false);
   const [qualifying, setQualifying] = useState(false);
+  const [enriching, setEnriching] = useState(false);
+  const [enrichNote, setEnrichNote] = useState<string | null>(null);
   const [minLeadScore, setMinLeadScore] = useState("");
   const [contactSeniority, setContactSeniority] = useState("");
   const [hasLinkedIn, setHasLinkedIn] = useState(false);
@@ -246,6 +248,27 @@ export function LeadsTable() {
       ),
     );
     setQualifying(false);
+    load();
+  }
+
+  async function enrichSelected() {
+    if (selected.size === 0) return;
+    setEnriching(true);
+    setEnrichNote(null);
+    try {
+      const res = await fetch("/api/leads/enrich", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ leadIds: Array.from(selected) }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) setEnrichNote("Could not start enrichment. Try again.");
+      else if (data?.kind === "sync") setEnrichNote(data.result.message);
+      else setEnrichNote(`Enriching ${data.total} leads in the background. Progress is on the Jobs page.`);
+    } catch {
+      setEnrichNote("Could not start enrichment. Check your connection and try again.");
+    }
+    setEnriching(false);
     load();
   }
 
@@ -408,6 +431,12 @@ export function LeadsTable() {
           </div>
         )}
 
+        {enrichNote && (
+          <p role="status" className="rounded-lg border border-border bg-surface-raised px-3 py-2 text-sm text-muted">
+            {enrichNote}
+          </p>
+        )}
+
         {selected.size > 0 && (
           <div
             role="region"
@@ -435,6 +464,13 @@ export function LeadsTable() {
               title="Fast AI qualification score — works even before Research has run"
             >
               {qualifying ? "Starting…" : "Qualify"}
+            </Button>
+            <Button
+              onClick={enrichSelected}
+              disabled={enriching}
+              title="Look for real emails, phone numbers and social links on each company’s own website"
+            >
+              {enriching ? "Enriching…" : "Enrich"}
             </Button>
             <Button variant="danger" onClick={deleteSelected} disabled={deleting} className="ml-auto">
               {deleting ? "Deleting…" : "Delete"}

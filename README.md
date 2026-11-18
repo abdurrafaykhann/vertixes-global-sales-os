@@ -10,7 +10,7 @@ A B2B sales operating system for an AI-automation agency: it discovers local bus
 Discover → Research → Score → Draft → Human approval → Send → Classify replies → Follow up → CRM
 ```
 
-- **Discovery:** manual entry, CSV import wizard (column mapping, duplicate detection, formula-injection neutralisation), campaign discovery via Google Places (optional) or OpenStreetMap.
+- **Discovery:** manual entry, CSV import wizard (column mapping, duplicate detection, formula-injection neutralisation), campaign discovery as a durable workflow (free OpenStreetMap by default, Google Places when configured; every provider-supplied value keeps its source link), and **Enrich**: reads the company's own website (homepage plus a few contact pages, honouring robots.txt) for emails, phones and social links, records each with the page it came from, and checks emails for role accounts and MX. Nothing is guessed or pattern-built; a value not found is recorded as "looked, not found".
 - **Research:** a 3-stage, checkpointed pipeline: real website audit, business research, problem discovery with linked evidence, solution matching, sales intelligence. Unknowns are reported as unknown, not guessed.
 - **Scoring:** a deterministic, explainable opportunity score with a stored weights snapshot.
 - **Outreach:** strategist → three variants → quality check → **a person approves every initial email**. Banned-phrase and placeholder gates run at approval time.

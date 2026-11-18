@@ -5,6 +5,8 @@ export interface LeadSearchQuery {
   location: string;
   companySizeRange?: string;
   limit: number;
+  /** Only return businesses that list a website (default true for providers that support it). */
+  requireWebsite?: boolean;
 }
 
 export interface LeadSearchResult {
@@ -14,6 +16,8 @@ export interface LeadSearchResult {
     email?: string;
     phone?: string;
   };
+  /** Where this record came from (e.g. the OpenStreetMap object URL); recorded as the fact's source. */
+  sourceUrl?: string;
 }
 
 /**

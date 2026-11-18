@@ -11,7 +11,7 @@ interface JobResultEntry {
 
 interface Job {
   id: string;
-  kind: "RESEARCH" | "QUALIFY" | "AUTO_PIPELINE";
+  kind: "RESEARCH" | "QUALIFY" | "AUTO_PIPELINE" | "ENRICH";
   status: "QUEUED" | "RUNNING" | "COMPLETED" | "FAILED";
   totalCount: number;
   processedCount: number;
@@ -26,6 +26,7 @@ interface Job {
 const KIND_LABELS: Record<Job["kind"], string> = {
   RESEARCH: "Research",
   QUALIFY: "Qualify",
+  ENRICH: "Enrich contact details",
   AUTO_PIPELINE: "Full pipeline (qualify → research → draft outreach)",
 };
 

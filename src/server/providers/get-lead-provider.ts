@@ -1,16 +1,21 @@
 import type { LeadProvider } from "./lead-provider";
-import { NotConfiguredLeadProvider } from "./lead-provider";
 import { GooglePlacesProvider } from "./google-places-provider";
+import { OsmLeadProvider } from "./osm-provider";
 
 /**
- * Google Places is preferred when configured (real websites/phone
- * numbers, better data quality) — free OSM discovery (triggered
- * separately via the n8n workflow, see campaigns.ts) is the fallback
- * so discovery never fully breaks if the API key is removed or the
- * monthly usage cap is hit.
+ * Google Places is preferred when configured (real websites/phone numbers, better data quality, but
+ * billed past a monthly cap). Free OpenStreetMap discovery is the default otherwise, and the fallback
+ * if Places fails or hits its cap, so discovery never fully breaks.
  */
-export function getLeadProvider(): LeadProvider {
+export function getLeadProviders(): LeadProvider[] {
+  const providers: LeadProvider[] = [];
   const googlePlaces = new GooglePlacesProvider();
-  if (googlePlaces.isConfigured()) return googlePlaces;
-  return new NotConfiguredLeadProvider();
+  if (googlePlaces.isConfigured()) providers.push(googlePlaces);
+  providers.push(new OsmLeadProvider());
+  return providers;
+}
+
+/** The preferred provider (first in the fallback order). */
+export function getLeadProvider(): LeadProvider {
+  return getLeadProviders()[0];
 }

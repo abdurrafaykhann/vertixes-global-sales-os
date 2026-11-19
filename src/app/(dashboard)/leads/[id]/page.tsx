@@ -16,6 +16,8 @@ import { Card, CardHeader } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { StatTile } from "@/components/ui/stat-tile";
 import { EnrichButton } from "./enrich-button";
+import { ScoreBreakdownCard } from "./score-breakdown";
+import { parseBreakdown } from "@/server/services/scoring/lead-score";
 import { computeCompleteness } from "@/server/services/enrichment/completeness";
 
 function formatActivityType(type: string) {
@@ -110,6 +112,7 @@ export default async function LeadDetailPage({
 
       <div className="grid items-start gap-6 lg:grid-cols-3">
         <div className="flex min-w-0 flex-col gap-6 lg:col-span-2">
+          <ScoreBreakdownCard breakdown={parseBreakdown(lead.scoreBreakdown)} legacyScore={lead.leadScore} />
           <ResearchPanel leadId={lead.id} companyId={company.id} />
           <ClientReportPanel companyId={company.id} />
           <OutreachPanel leadId={lead.id} />

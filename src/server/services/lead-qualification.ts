@@ -3,6 +3,7 @@ import { getAIProvider } from "@/server/providers/get-ai-provider";
 import { leadQualificationResultSchema } from "@/lib/validation/lead-qualification";
 import { logActivity } from "./activity";
 import { inferredDescriptor, recordFact } from "./provenance";
+import { scoreLead } from "./scoring/score-lead";
 
 function pickContact<T extends { email: string | null }>(contacts: T[]): T | undefined {
   return contacts.find((c) => c.email) ?? contacts[0];
@@ -75,7 +76,6 @@ export async function qualifyLead(leadId: string) {
   // "no signal" determination even if it ignored the instruction.
   const contactSeniority = hasRealContactSignal ? result.contactSeniority : "UNKNOWN";
 
-  await db.lead.update({ where: { id: leadId }, data: { leadScore: result.score } });
   if (contact) {
     await db.contact.update({
       where: { id: contact.id },
@@ -91,12 +91,16 @@ export async function qualifyLead(leadId: string) {
     });
   }
 
+  // The stored score is the transparent one: the AI's number is a single capped component of it, and
+  // its reasoning is kept. Scoring runs after the seniority update so that signal is included.
+  const breakdown = await scoreLead(leadId, { ai: { score: result.score, reasoning: result.reasoning } });
+
   await logActivity({
     companyId: lead.companyId,
     leadId: lead.id,
     type: "LEAD_QUALIFIED",
-    message: `AI qualification for ${lead.company.name}: scored ${result.score}/100. Contact: ${contactSeniority.replace("_", " ").toLowerCase()}.`,
+    message: `Scored ${lead.company.name} ${breakdown.score}/100 (${breakdown.confidence} confidence; AI assessment ${result.score}/100). Contact: ${contactSeniority.replace("_", " ").toLowerCase()}.`,
   });
 
-  return { leadId, score: result.score, reasoning: result.reasoning, contactSeniority };
+  return { leadId, score: breakdown.score, reasoning: result.reasoning, contactSeniority };
 }

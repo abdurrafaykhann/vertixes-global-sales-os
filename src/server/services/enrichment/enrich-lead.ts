@@ -5,6 +5,7 @@ import { logActivity } from "../activity";
 import { recordFact, scrapedDescriptor, unavailableDescriptor } from "../provenance";
 import { chooseContactPages, extractFromHtml, type PageFindings } from "./extract";
 import { checkEmail, type EmailCheck } from "./email-check";
+import { rescoreIfScored } from "../scoring/score-lead";
 
 /**
  * Enrichment: look for real contact details on a lead's OWN website (homepage plus a few contact-like
@@ -171,6 +172,9 @@ export async function enrichLead(leadId: string, deps: EnrichDeps = defaultDeps)
       data: { isRoleAccount: check.isRole, emailMxStatus: check.status, emailCheckedAt: check.status === "UNCHECKED" ? null : new Date() },
     });
   }
+
+  // New facts can change an existing score (never creates one; see rescoreIfScored).
+  await rescoreIfScored(leadId);
 
   const added = emailsAdded + phonesAdded + socialsAdded;
   const message =

@@ -277,6 +277,9 @@ model Lead {
   campaign               Campaign?              @relation(fields: [campaignId], references: [id])
   status                 LeadStatus             @default(NEW)
   leadScore              Int?
+  // Transparent score (M5): named components with points and reasons; see services/scoring/lead-score.ts.
+  scoreBreakdown         Json?
+  scoredAt               DateTime?
   websiteScore           Int?
   aiOpportunityScore     Int?
   websiteOpportunityTier WebsiteOpportunityTier @default(NONE)

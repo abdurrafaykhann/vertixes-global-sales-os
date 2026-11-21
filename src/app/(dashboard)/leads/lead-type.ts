@@ -9,6 +9,7 @@ export interface LeadRow {
   sourceType: "N8N" | "CSV" | "MANUAL";
   createdAt: string;
   campaign: { id: string; name: string } | null;
+  owner?: { id: string; name: string } | null;
   company: {
     id: string;
     name: string;

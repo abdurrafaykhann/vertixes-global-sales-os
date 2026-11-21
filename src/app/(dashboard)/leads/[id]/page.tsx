@@ -16,6 +16,10 @@ import { Card, CardHeader } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { StatTile } from "@/components/ui/stat-tile";
 import { EnrichButton } from "./enrich-button";
+import { auth } from "@/server/auth";
+import { formatMoney, listDealsForLead, STAGE_LABEL, timeInStage } from "@/server/services/crm/deals";
+import { isOverdue, listNotes, listTasksForLead } from "@/server/services/crm/tasks-notes";
+import { DealsPanel, NotesPanel, OwnerSelect, TasksPanel } from "./crm-panels";
 import { ScoreBreakdownCard } from "./score-breakdown";
 import { parseBreakdown } from "@/server/services/scoring/lead-score";
 import { computeCompleteness } from "@/server/services/enrichment/completeness";
@@ -56,6 +60,14 @@ export default async function LeadDetailPage({
 
   const { company } = lead;
   const calBookingUrl = getCalBookingUrl();
+  const session = await auth();
+  const [crmUsers, crmNotes, crmTasks, crmDeals] = await Promise.all([
+    db.user.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    listNotes(lead.id),
+    listTasksForLead(lead.id),
+    listDealsForLead(lead.id),
+  ]);
+  const days = (ms: number) => (ms < 3_600_000 ? "<1h" : ms < 172_800_000 ? `${Math.round(ms / 3_600_000)}h` : `${Math.round(ms / 86_400_000)}d`);
   const meetings = await db.meeting.findMany({ where: { leadId: lead.id }, orderBy: { createdAt: "desc" } });
   const facts = await db.fieldProvenance.findMany({
     where: { entityType: "Contact", entityId: { in: company.contacts.map((c) => c.id) } },
@@ -120,6 +132,28 @@ export default async function LeadDetailPage({
         </div>
 
         <div className="flex min-w-0 flex-col gap-6">
+          <Card>
+            <OwnerSelect leadId={lead.id} ownerId={lead.ownerId} users={crmUsers} />
+          </Card>
+          <DealsPanel
+            leadId={lead.id}
+            deals={crmDeals.map((d) => ({
+              id: d.id,
+              name: d.name,
+              valueText: formatMoney(d.valueMinor, d.currency),
+              stage: d.stage,
+              timeline: timeInStage(d.history, new Date())
+                .map((t) => `${STAGE_LABEL[t.stage]} ${days(t.ms)}`)
+                .join(" · "),
+            }))}
+          />
+          <TasksPanel
+            leadId={lead.id}
+            meId={session?.user?.id ?? ""}
+            users={crmUsers}
+            tasks={crmTasks.map((t) => ({ id: t.id, title: t.title, dueAt: t.dueAt?.toISOString() ?? null, doneAt: t.doneAt?.toISOString() ?? null, assigneeName: t.assignee?.name ?? null, overdue: isOverdue(t) }))}
+          />
+          <NotesPanel leadId={lead.id} notes={crmNotes.map((n) => ({ id: n.id, body: n.body, createdAt: n.createdAt.toISOString(), authorName: n.author?.name ?? null }))} />
           <Card>
             <CardHeader title="Contacts" action={<EnrichButton leadId={lead.id} hasWebsite={Boolean(company.website)} />} />
             <div className="border-b border-border px-5 py-3 text-[13px]">

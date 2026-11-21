@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@/server/auth";
 import { leadCreateSchema, LEAD_STATUSES } from "@/lib/validation/crm";
 import { createLeadWithCompany, listLeads } from "@/server/services/leads";
+import { listLeadsPage } from "@/server/services/crm/lead-pages";
 import type { LeadStatus, ContactSeniority, WebsiteOpportunityTier } from "@prisma/client";
 
 const CONTACT_SENIORITIES = ["DECISION_MAKER", "TEAM_MEMBER", "UNKNOWN"] as const;
@@ -44,18 +45,21 @@ export async function GET(req: Request) {
       ? (statusParam as LeadStatus)
       : undefined;
 
-  const leads = await listLeads({
-    search,
-    status,
-    campaignId,
-    minLeadScore,
-    contactSeniority,
-    hasLinkedIn,
-    websiteOpportunityTier,
-    industry,
-    sortBy,
-    sortDir,
-  });
+  const filters = { search, status, campaignId, minLeadScore, contactSeniority, hasLinkedIn, websiteOpportunityTier, industry, sortBy, sortDir };
+
+  // Paged mode (what the leads screen uses): a cursor keeps each page fast and stable however many leads there are.
+  const limitParam = url.searchParams.get("limit");
+  if (limitParam) {
+    const page = await listLeadsPage({
+      ...filters,
+      ownerId: url.searchParams.get("ownerId") ?? undefined,
+      cursor: url.searchParams.get("cursor"),
+      limit: Number(limitParam),
+    });
+    return NextResponse.json({ leads: page.items, nextCursor: page.nextCursor, total: page.total });
+  }
+
+  const leads = await listLeads(filters);
   return NextResponse.json({ leads });
 }
 

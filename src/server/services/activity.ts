@@ -7,6 +7,8 @@ export async function logActivity(input: {
   type: ActivityType;
   message: string;
   metadata?: Prisma.InputJsonValue;
+  /** The person who did it; omit for automated activity. */
+  actorUserId?: string | null;
 }) {
   return db.activity.create({
     data: {
@@ -15,6 +17,7 @@ export async function logActivity(input: {
       type: input.type,
       message: input.message,
       metadata: input.metadata,
+      actorUserId: input.actorUserId ?? null,
     },
   });
 }

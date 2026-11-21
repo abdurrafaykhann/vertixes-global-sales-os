@@ -13,12 +13,17 @@ enum UserRole {
 }
 
 model User {
-  id           String   @id @default(cuid())
-  email        String   @unique
-  name         String
-  passwordHash String
-  role         UserRole @default(ADMIN)
-  createdAt    DateTime @default(now())
+  ownedLeads    Lead[]      @relation("LeadOwner")
+  assignedTasks Task[]      @relation("TaskAssignee")
+  authoredNotes Note[]      @relation("NoteAuthor")
+  ownedDeals    Deal[]      @relation("DealOwner")
+  savedViews    SavedView[]
+  id            String      @id @default(cuid())
+  email         String      @unique
+  name          String
+  passwordHash  String
+  role          UserRole    @default(ADMIN)
+  createdAt     DateTime    @default(now())
 
   settingsUpdated       Settings[]     @relation("SettingsUpdatedBy")
   auditLogs             AuditLog[]
@@ -91,6 +96,9 @@ model AuditLog {
 // ---------------------------------------------------------------------
 
 model Company {
+  tasks            Task[]
+  notes            Note[]
+  deals            Deal[]
   id               String   @id @default(cuid())
   name             String
   domain           String?
@@ -122,6 +130,8 @@ model Company {
   meetings        Meeting[]
 
   @@index([isDemo])
+  @@index([domain])
+  @@index([name])
 }
 
 enum ContactSeniority {
@@ -290,6 +300,9 @@ model Lead {
   notes                  String?
   importBatchId          String?
   importBatch            ImportBatch?           @relation(fields: [importBatchId], references: [id])
+  // Who is responsible for this lead (M10).
+  ownerId                String?
+  owner                  User?                  @relation("LeadOwner", fields: [ownerId], references: [id], onDelete: SetNull)
   createdAt              DateTime               @default(now())
   updatedAt              DateTime               @updatedAt
 
@@ -300,12 +313,19 @@ model Lead {
   conversations   Conversation[]
   websiteConcepts WebsiteConcept[]
   meetings        Meeting[]
+  tasks           Task[]
+  crmNotes        Note[]
+  deals           Deal[]
 
   @@unique([companyId, campaignId])
   @@index([status])
   @@index([campaignId])
   @@index([sourceType])
   @@index([importBatchId])
+  // Keyset pagination and sorting at volume (M10): each sort key pairs with id as the tie-breaker.
+  @@index([createdAt, id])
+  @@index([leadScore, id])
+  @@index([ownerId])
 }
 
 enum ImportBatchStatus {
@@ -394,15 +414,17 @@ enum ActivityType {
 }
 
 model Activity {
-  id        String       @id @default(cuid())
-  companyId String?
-  company   Company?     @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  leadId    String?
-  lead      Lead?        @relation(fields: [leadId], references: [id], onDelete: Cascade)
-  type      ActivityType
-  message   String
-  metadata  Json?
-  createdAt DateTime     @default(now())
+  // Who did it, when a person did (M10). Null for automated activity.
+  actorUserId String?
+  id          String       @id @default(cuid())
+  companyId   String?
+  company     Company?     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  leadId      String?
+  lead        Lead?        @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  type        ActivityType
+  message     String
+  metadata    Json?
+  createdAt   DateTime     @default(now())
 
   @@index([companyId, createdAt])
   @@index([leadId, createdAt])
@@ -1573,4 +1595,120 @@ model EvalRun {
   createdAt DateTime @default(now())
 
   @@index([kind, createdAt])
+}
+
+// ---------------------------------------------------------------------
+// Sales CRM (M10)
+// ---------------------------------------------------------------------
+
+model Task {
+  id          String    @id @default(cuid())
+  title       String
+  notes       String?
+  dueAt       DateTime?
+  doneAt      DateTime?
+  leadId      String?
+  lead        Lead?     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  companyId   String?
+  company     Company?  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  assigneeId  String?
+  assignee    User?     @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  createdById String?
+  createdAt   DateTime  @default(now())
+
+  @@index([assigneeId, doneAt, dueAt])
+  @@index([leadId])
+  @@index([companyId])
+}
+
+model Note {
+  id        String   @id @default(cuid())
+  body      String
+  leadId    String?
+  lead      Lead?    @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  companyId String?
+  company   Company? @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  authorId  String?
+  author    User?    @relation("NoteAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  createdAt DateTime @default(now())
+
+  @@index([leadId, createdAt])
+  @@index([companyId, createdAt])
+}
+
+enum DealStage {
+  QUALIFYING
+  PROPOSAL
+  NEGOTIATION
+  WON
+  LOST
+}
+
+model Deal {
+  id              String    @id @default(cuid())
+  name            String
+  leadId          String
+  lead            Lead      @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  companyId       String
+  company         Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  // Whole minor units (pence/cents), so money is never a float.
+  valueMinor      Int?
+  currency        String    @default("GBP")
+  stage           DealStage @default(QUALIFYING)
+  expectedCloseOn DateTime?
+  closedAt        DateTime?
+  ownerId         String?
+  owner           User?     @relation("DealOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  history DealStageHistory[]
+
+  @@index([leadId])
+  @@index([companyId])
+  @@index([stage])
+}
+
+// Every stage a deal has been in, so time-in-stage and conversion can be computed after the fact.
+model DealStageHistory {
+  id          String     @id @default(cuid())
+  dealId      String
+  deal        Deal       @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  fromStage   DealStage?
+  toStage     DealStage
+  changedById String?
+  changedAt   DateTime   @default(now())
+
+  @@index([dealId, changedAt])
+}
+
+model SavedView {
+  id        String   @id @default(cuid())
+  name      String
+  entity    String   @default("lead")
+  // The filters and sort of the view, as the API understands them.
+  query     Json
+  ownerId   String?
+  owner     User?    @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  // Visible to everyone, not just the owner.
+  shared    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([entity, ownerId])
+}
+
+// A company merge, with enough to undo it: the absorbed company as it was and the id of every row that moved.
+model MergeRecord {
+  id                String    @id @default(cuid())
+  primaryCompanyId  String
+  mergedCompanyId   String
+  mergedCompanyName String
+  snapshot          Json
+  mergedById        String?
+  mergedAt          DateTime  @default(now())
+  undoneAt          DateTime?
+  undoneById        String?
+
+  @@index([primaryCompanyId])
+  @@index([mergedAt])
 }

@@ -13,6 +13,7 @@ import { Input, Select } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AddLeadDialog } from "./add-lead-dialog";
+import { SavedViewsBar, type ViewQuery } from "./saved-views-bar";
 import type { LeadRow } from "./lead-type";
 
 type SortBy = "createdAt" | "leadScore" | "aiOpportunityScore" | "websiteScore";
@@ -135,10 +136,16 @@ export function LeadsTable() {
   const [industries, setIndustries] = useState<{ industry: string; count: number }[]>([]);
   const [deleting, setDeleting] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [ownerId, setOwnerId] = useState("");
+  const [users, setUsers] = useState<{ id: string; name: string }[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [total, setTotal] = useState<number | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [bulkOwner, setBulkOwner] = useState("");
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setLoadFailed(false);
+  const PAGE_SIZE = 50;
+
+  const buildQuery = useCallback(() => {
     const params = new URLSearchParams();
     if (search) params.set("search", search);
     if (status) params.set("status", status);
@@ -148,37 +155,64 @@ export function LeadsTable() {
     if (hasLinkedIn) params.set("hasLinkedIn", "true");
     if (websiteOpportunityTier) params.set("websiteOpportunityTier", websiteOpportunityTier);
     if (industry) params.set("industry", industry);
+    if (ownerId) params.set("ownerId", ownerId);
     params.set("sortBy", sortBy);
     params.set("sortDir", sortDir);
+    params.set("limit", String(PAGE_SIZE));
+    return params;
+  }, [search, status, sortBy, sortDir, campaignId, minLeadScore, contactSeniority, hasLinkedIn, websiteOpportunityTier, industry, ownerId]);
 
+  const load = useCallback(async () => {
+    setLoading(true);
+    setLoadFailed(false);
     try {
-      const res = await fetch(`/api/leads?${params.toString()}`);
+      const res = await fetch(`/api/leads?${buildQuery().toString()}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       setLeads(data.leads ?? []);
+      setNextCursor(data.nextCursor ?? null);
+      setTotal(typeof data.total === "number" ? data.total : null);
       setSelected(new Set());
     } catch {
       setLoadFailed(true);
     } finally {
       setLoading(false);
     }
-  }, [
-    search,
-    status,
-    sortBy,
-    sortDir,
-    campaignId,
-    minLeadScore,
-    contactSeniority,
-    hasLinkedIn,
-    websiteOpportunityTier,
-    industry,
-  ]);
+  }, [buildQuery]);
+
+  async function loadMore() {
+    if (!nextCursor || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const params = buildQuery();
+      params.set("cursor", nextCursor);
+      const res = await fetch(`/api/leads?${params.toString()}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      // The cursor makes pages stable, but never show a lead twice if one slips in.
+      setLeads((prev) => {
+        const seen = new Set(prev.map((l) => l.id));
+        return [...prev, ...(data.leads ?? []).filter((l: LeadRow) => !seen.has(l.id))];
+      });
+      setNextCursor(data.nextCursor ?? null);
+    } catch {
+      setLoadFailed(true);
+    } finally {
+      setLoadingMore(false);
+    }
+  }
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- data fetch on mount / filter change
     load();
   }, [load]);
+
+  useEffect(() => {
+    fetch("/api/users")
+      .then((res) => res.json())
+      .then((data) => setUsers(data.users ?? []))
+      .catch(() => setUsers([]));
+  }, []);
 
   useEffect(() => {
     fetch("/api/leads/industries")
@@ -272,6 +306,17 @@ export function LeadsTable() {
     load();
   }
 
+  async function assignSelected() {
+    if (selected.size === 0 || !bulkOwner) return;
+    await fetch("/api/leads/bulk-owner", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ leadIds: Array.from(selected), ownerId: bulkOwner === "none" ? null : bulkOwner }),
+    });
+    setBulkOwner("");
+    load();
+  }
+
   async function deleteSelected() {
     if (selected.size === 0) return;
     if (
@@ -292,7 +337,33 @@ export function LeadsTable() {
   }
 
   const advancedCount = [minLeadScore, contactSeniority, hasLinkedIn ? "x" : "", websiteOpportunityTier].filter(Boolean).length;
-  const filtersActive = Boolean(search || status || industry) || advancedCount > 0;
+  const filtersActive = Boolean(search || status || industry || ownerId) || advancedCount > 0;
+
+  const currentQuery: ViewQuery = {
+    search: search || undefined,
+    status: status || undefined,
+    industry: industry || undefined,
+    minLeadScore: minLeadScore ? Number(minLeadScore) : undefined,
+    contactSeniority: (contactSeniority || undefined) as ViewQuery["contactSeniority"],
+    hasLinkedIn: hasLinkedIn || undefined,
+    websiteOpportunityTier: (websiteOpportunityTier || undefined) as ViewQuery["websiteOpportunityTier"],
+    ownerId: ownerId || undefined,
+    sortBy,
+    sortDir,
+  };
+
+  function applyView(q: ViewQuery) {
+    setSearch(q.search ?? "");
+    setStatus(q.status ?? "");
+    setIndustry(q.industry ?? "");
+    setMinLeadScore(q.minLeadScore != null ? String(q.minLeadScore) : "");
+    setContactSeniority(q.contactSeniority ?? "");
+    setHasLinkedIn(Boolean(q.hasLinkedIn));
+    setWebsiteOpportunityTier(q.websiteOpportunityTier ?? "");
+    setOwnerId(q.ownerId ?? "");
+    setSortBy(q.sortBy ?? "createdAt");
+    setSortDir(q.sortDir ?? "desc");
+  }
 
   function clearFilters() {
     setSearch("");
@@ -302,6 +373,7 @@ export function LeadsTable() {
     setContactSeniority("");
     setHasLinkedIn(false);
     setWebsiteOpportunityTier("");
+    setOwnerId("");
   }
 
   const allSelected = leads.length > 0 && selected.size === leads.length;
@@ -312,7 +384,7 @@ export function LeadsTable() {
         title="Leads"
         description={
           <>
-            {loading && leads.length === 0 ? "Loading…" : `${leads.length} lead${leads.length === 1 ? "" : "s"}`}
+            {loading && leads.length === 0 ? "Loading…" : `${(total ?? leads.length).toLocaleString()} lead${(total ?? leads.length) === 1 ? "" : "s"}${nextCursor ? ` · showing ${leads.length.toLocaleString()}` : ""}`}
             {campaignId && (
               <>
                 {" · filtered by campaign · "}
@@ -327,6 +399,9 @@ export function LeadsTable() {
           <div className="relative flex flex-wrap items-center gap-2">
             <Link href="/campaigns" className={buttonClasses("secondary")}>
               Find leads
+            </Link>
+            <Link href="/leads/duplicates" className={buttonClasses("secondary")}>
+              Duplicates
             </Link>
             <Link href="/leads/import" className={buttonClasses("secondary")}>
               <Upload className="h-4 w-4" aria-hidden />
@@ -373,6 +448,15 @@ export function LeadsTable() {
               </option>
             ))}
           </Select>
+          <Select aria-label="Filter by owner" value={ownerId} onChange={(e) => setOwnerId(e.target.value)} className="min-w-0 flex-1 sm:flex-none">
+            <option value="">Any owner</option>
+            <option value="none">Unassigned</option>
+            {users.map((u) => (
+              <option key={u.id} value={u.id}>
+                {u.name}
+              </option>
+            ))}
+          </Select>
           <Button aria-expanded={moreOpen} aria-controls="more-filters" onClick={() => setMoreOpen((o) => !o)}>
             <SlidersHorizontal className="h-4 w-4" aria-hidden />
             More filters
@@ -384,6 +468,8 @@ export function LeadsTable() {
             </Button>
           )}
         </div>
+
+        <SavedViewsBar current={currentQuery} onApply={applyView} />
 
         {moreOpen && (
           <div
@@ -472,6 +558,18 @@ export function LeadsTable() {
             >
               {enriching ? "Enriching…" : "Enrich"}
             </Button>
+            <Select aria-label="Assign selected leads to" value={bulkOwner} onChange={(e) => setBulkOwner(e.target.value)}>
+              <option value="">Assign to…</option>
+              <option value="none">Unassigned</option>
+              {users.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.name}
+                </option>
+              ))}
+            </Select>
+            <Button onClick={assignSelected} disabled={!bulkOwner}>
+              Assign
+            </Button>
             <Button variant="danger" onClick={deleteSelected} disabled={deleting} className="ml-auto">
               {deleting ? "Deleting…" : "Delete"}
             </Button>
@@ -504,6 +602,9 @@ export function LeadsTable() {
               <th scope="col" className={HEAD}>
                 Status
               </th>
+              <th scope="col" className={HEAD}>
+                Owner
+              </th>
               <SortHeader label="Lead score" column="leadScore" sortBy={sortBy} sortDir={sortDir} onSort={handleSort} />
               <SortHeader label="AI opp." column="aiOpportunityScore" sortBy={sortBy} sortDir={sortDir} onSort={handleSort} />
               <th scope="col" className={HEAD}>
@@ -519,7 +620,7 @@ export function LeadsTable() {
                   <td className="px-3 py-3.5">
                     <Skeleton className="h-4 w-4" />
                   </td>
-                  {Array.from({ length: 8 }, (_, j) => (
+                  {Array.from({ length: 9 }, (_, j) => (
                     <td key={j} className="px-3 py-3.5">
                       <Skeleton className={cn("h-4", j === 0 ? "w-40" : "w-24")} />
                     </td>
@@ -596,6 +697,7 @@ export function LeadsTable() {
                   <td className="px-3 py-3 align-top">
                     <Badge tone={leadStatusTone(lead.status)}>{leadStatusLabel(lead.status)}</Badge>
                   </td>
+                  <td className="px-3 py-3 align-top text-[13px]">{lead.owner?.name ?? <span className="text-muted">Unassigned</span>}</td>
                   <td className="px-3 py-3 align-top">
                     <ScoreCell value={lead.leadScore} />
                   </td>
@@ -618,6 +720,14 @@ export function LeadsTable() {
             })}
           </tbody>
         </table>
+
+        {nextCursor && !loading && (
+          <div className="flex justify-center border-t border-border p-3">
+            <Button onClick={loadMore} disabled={loadingMore}>
+              {loadingMore ? "Loading…" : "Load more"}
+            </Button>
+          </div>
+        )}
 
         {!loading && loadFailed && (
           <EmptyState

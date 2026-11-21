@@ -17,34 +17,38 @@ export interface LeadListFilters {
   sortDir?: "asc" | "desc";
 }
 
-export async function listLeads(filters: LeadListFilters) {
+export function buildLeadFilter(filters: LeadListFilters): Prisma.LeadWhereInput {
   const contactConditions: Record<string, unknown> = {};
   if (filters.contactSeniority) contactConditions.seniority = filters.contactSeniority;
   if (filters.hasLinkedIn) contactConditions.linkedinUrl = { not: null };
   const hasContactFilter = Object.keys(contactConditions).length > 0;
 
-  return db.lead.findMany({
-    where: {
-      status: filters.status,
-      campaignId: filters.campaignId,
-      leadScore:
-        filters.minLeadScore !== undefined ? { gte: filters.minLeadScore } : undefined,
-      websiteOpportunityTier: filters.websiteOpportunityTier,
-      company: {
-        ...(filters.industry ? { industry: { equals: filters.industry, mode: "insensitive" } } : {}),
-        ...(filters.search
-          ? {
-              OR: [
-                { name: { contains: filters.search, mode: "insensitive" } },
-                { domain: { contains: filters.search, mode: "insensitive" } },
-                { industry: { contains: filters.search, mode: "insensitive" } },
-                { location: { contains: filters.search, mode: "insensitive" } },
-              ],
-            }
-          : {}),
-        ...(hasContactFilter ? { contacts: { some: contactConditions } } : {}),
-      },
+  return {
+    status: filters.status,
+    campaignId: filters.campaignId,
+    leadScore:
+      filters.minLeadScore !== undefined ? { gte: filters.minLeadScore } : undefined,
+    websiteOpportunityTier: filters.websiteOpportunityTier,
+    company: {
+      ...(filters.industry ? { industry: { equals: filters.industry, mode: "insensitive" } } : {}),
+      ...(filters.search
+        ? {
+            OR: [
+              { name: { contains: filters.search, mode: "insensitive" } },
+              { domain: { contains: filters.search, mode: "insensitive" } },
+              { industry: { contains: filters.search, mode: "insensitive" } },
+              { location: { contains: filters.search, mode: "insensitive" } },
+            ],
+          }
+        : {}),
+      ...(hasContactFilter ? { contacts: { some: contactConditions } } : {}),
     },
+  };
+}
+
+export async function listLeads(filters: LeadListFilters) {
+  return db.lead.findMany({
+    where: buildLeadFilter(filters),
     include: { company: { include: { contacts: true } }, campaign: true },
     orderBy: buildLeadOrderBy(filters.sortBy, filters.sortDir),
   });

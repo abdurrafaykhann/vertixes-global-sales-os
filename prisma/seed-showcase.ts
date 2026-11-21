@@ -91,6 +91,24 @@ const REPLIES: { intent: "INTERESTED" | "REQUEST_MEETING" | "QUESTION" | "PRICE"
   { intent: "REFERRAL", sentiment: "POSITIVE", text: "Not me, but our operations lead might be the right person to speak to.", draft: "Thank you. I will reach out to them and mention you suggested it." },
 ];
 
+// Transparent lead score, in the exact shape the app writes (see src/server/services/scoring/lead-score.ts).
+function makeBreakdown(l: { industry: Industry; city: string }, withAi: boolean) {
+  const comps = [
+    { key: "contactability", label: "Contactability", max: 30, points: int(18, 30), detail: "Email on file; contact is a likely decision-maker" },
+    { key: "presence", label: "Online presence", max: 15, points: int(8, 15), detail: "Own website and a local listing found" },
+    { key: "completeness", label: "Data completeness", max: 15, points: int(9, 15), detail: "Most business fields are filled in" },
+    { key: "industryFit", label: "Industry fit", max: 15, points: int(9, 15), detail: `${l.industry.name} matches the campaign's target industry` },
+    { key: "locationFit", label: "Location fit", max: 10, points: int(5, 10), detail: `Based in ${l.city}` },
+    { key: "ai", label: "AI assessment", max: 15, points: int(8, 15), detail: "Sample assessment" },
+  ].map((c) => ({ ...c, available: c.key !== "ai" || withAi }));
+  const avail = comps.filter((c) => c.available);
+  const earned = avail.reduce((n, c) => n + c.points, 0);
+  const assessableMax = avail.reduce((n, c) => n + c.max, 0);
+  const score = Math.round((earned / assessableMax) * 100);
+  const ai = withAi ? { score: comps[5].points * 6, reasoning: `Sample reasoning: ${l.industry.problems[0].statement.toLowerCase()}.` } : null;
+  return { score, breakdown: { version: 1, score, earned, assessableMax, confidence: withAi ? "high" : "medium", components: comps, aiInput: ai, computedAt: new Date().toISOString() } };
+}
+
 // ───────────────────────────── plan ─────────────────────────────
 type LeadStatus = "NEW" | "QUALIFIED" | "RESEARCHING" | "OPPORTUNITY" | "OUTREACH" | "REPLIED" | "QUALIFIED_CONVERSATION" | "MEETING" | "PROPOSAL" | "NEGOTIATION" | "WON" | "LOST";
 // Proportions of N (the headline N=3000 gives the counts in the comments).
@@ -159,6 +177,7 @@ async function main() {
   await batches(contacts, 1000, (data) => db.contact.createMany({ data }));
 
   // ── research, evidence, problems, matches, intelligence, opportunities (for researched leads) ──
+  const workflowRuns: Prisma.WorkflowRunCreateManyInput[] = [];
   const reports: Prisma.ResearchReportCreateManyInput[] = [];
   const evidence: Prisma.EvidenceCreateManyInput[] = [];
   const problems: Prisma.ProblemCreateManyInput[] = [];
@@ -172,13 +191,17 @@ async function main() {
   L.forEach((l, i) => {
     const researched = HAS_RESEARCH(l.status);
     const rid = `shw_rr_${String(i).padStart(5, "0")}`;
+    let bd: ReturnType<typeof makeBreakdown> | null = null;
     let leadScore: number | null = null;
     let aiScore: number | null = null;
     let websiteScore: number | null = null;
     if (researched) {
       const confidence = int(55, 93);
+      const wid = `shw_wr_${String(i).padStart(5, "0")}`;
+      const started = new Date(l.createdAt.getTime() + int(1, 5) * DAY);
+      workflowRuns.push({ id: wid, workflowType: "COMPANY_RESEARCH", companyId: l.companyId, leadId: l.id, status: "COMPLETED", currentStage: "Research complete", progress: 100, startedAt: started, finishedAt: new Date(started.getTime() + int(40, 140) * 1000), createdAt: started });
       reports.push({
-        id: rid, companyId: l.companyId, summary: `${l.name} is a ${l.industry.name.toLowerCase()} business in ${l.city} that wins customers through ${l.industry.channel}.`,
+        id: rid, workflowRunId: wid, companyId: l.companyId, summary: `${l.name} is a ${l.industry.name.toLowerCase()} business in ${l.city} that wins customers through ${l.industry.channel}.`,
         businessModel: pick(["B2C", "B2B", "B2B and B2C"]), services: l.industry.kinds.join(", "), targetCustomers: `Local ${l.industry.name.toLowerCase()} customers`,
         industryNotes: `Typical for ${l.industry.name.toLowerCase()} businesses of this size: manual enquiry handling and limited after-hours coverage.`,
         technology: l.industry.tech, unknowns: ["Current monthly enquiry volume", "Existing CRM, if any"], researchConfidence: confidence, createdAt: new Date(l.createdAt.getTime() + int(1, 5) * DAY),
@@ -195,7 +218,8 @@ async function main() {
       });
       const parts = { businessFit: int(55, 100), problemSeverity: int(50, 95), solutionFit: int(60, 98), budgetPotential: pick([50, 75, 75, 100]), evidenceConfidence: int(55, 92), contactability: pick([70, 70, 100]) };
       const total = Math.round((Object.keys(weights) as (keyof typeof weights)[]).reduce((s, k) => s + (parts[k] * weights[k]) / 100, 0));
-      leadScore = int(48, 96);
+      bd = makeBreakdown(l, true);
+      leadScore = bd.score;
       aiScore = total;
       websiteScore = int(30, 88);
       const oid = `shw_op_${String(i).padStart(5, "0")}`;
@@ -203,18 +227,20 @@ async function main() {
       intel.push({ id: `shw_si_${String(i).padStart(5, "0")}`, researchReportId: rid, opportunityScore: total, salesAngle: `Lead with: ${probs[0].statement.toLowerCase()}.`, primaryProblemId: `shw_pr_${String(i).padStart(5, "0")}_0`, secondaryProblemId: `shw_pr_${String(i).padStart(5, "0")}_1`, recommendedCta: "Offer a 20-minute walkthrough of how it would work for them", likelyObjections: ["We already handle this ourselves", "Concerned about quality of automated replies"], talkingPoints: [probs[0].impact, "Anything uncertain is handed to a person"] });
       oppByLead.set(l.id, { id: oid, total, problem: probs[0].statement, evidence: `shw_ev_${String(i).padStart(5, "0")}_0` });
     } else if (l.status === "QUALIFIED") {
-      leadScore = int(45, 85);
+      bd = makeBreakdown(l, false);
+      leadScore = bd.score;
       websiteScore = int(30, 88);
     }
     l.score = leadScore;
     leadsRows.push({
       id: l.id, companyId: l.companyId, campaignId: `shw_camp_${i % 8}`, status: l.status, leadScore, websiteScore, aiOpportunityScore: aiScore,
-      scoreBreakdown: leadScore === null ? Prisma.JsonNull : { industryFit: int(50, 100), companySize: int(40, 100), contactQuality: int(50, 100), websitePresence: int(40, 100) },
+      scoreBreakdown: bd === null ? Prisma.JsonNull : (bd.breakdown as Prisma.InputJsonObject),
       scoredAt: leadScore === null ? null : new Date(l.createdAt.getTime() + DAY), websiteOpportunityTier: websiteScore === null ? "NONE" : websiteScore >= 70 ? "HIGH" : websiteScore >= 50 ? "MEDIUM" : "LOW",
       researchStatus: researched ? "DONE" : l.status === "RESEARCHING" ? "RUNNING" : "PENDING", sourceType: chance(0.5) ? "CSV" : "MANUAL", sourceName: "Sample data (synthetic)", createdAt: l.createdAt,
     });
   });
   await batches(leadsRows, 1000, (data) => db.lead.createMany({ data }));
+  await batches(workflowRuns, 1000, (data) => db.workflowRun.createMany({ data }));
   await batches(reports, 1000, (data) => db.researchReport.createMany({ data }));
   await batches(evidence, 1000, (data) => db.evidence.createMany({ data }));
   await batches(problems, 1000, (data) => db.problem.createMany({ data }));

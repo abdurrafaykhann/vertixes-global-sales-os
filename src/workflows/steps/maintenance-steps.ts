@@ -1,3 +1,4 @@
+import { runHealthChecks } from "@/server/services/integrations/health";
 import { checkInboxAndClassify } from "@/server/services/inbox/sync";
 import { runLegacyFollowUpTick, type TickSummary as FollowUpSummary } from "@/server/services/outreach-campaigns/runner";
 import { recoverStuckWork, type RecoverySummary } from "@/server/services/job-recovery";
@@ -49,4 +50,14 @@ export async function recoverStuckStep(): Promise<RecoverySummary> {
 export async function campaignTickStep(): Promise<TickSummary> {
   "use step";
   return runCampaignTick();
+}
+
+/**
+ * Re-checks the database, mailboxes and n8n so the Integrations page and its failure counts stay current
+ * without anyone pressing a button. Each probe is isolated; a failing check is recorded, not thrown.
+ */
+export async function healthCheckStep(): Promise<{ checked: number; unhealthy: number }> {
+  "use step";
+  const rows = await runHealthChecks();
+  return { checked: rows.length, unhealthy: rows.filter((r) => r.status === "DEGRADED" || r.status === "DOWN").length };
 }

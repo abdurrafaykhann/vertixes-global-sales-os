@@ -101,6 +101,16 @@ How to read it honestly:
 - AI **cost** needs prices, which providers don't report. Set them under Settings key `ai.prices` (`{ "provider/model": { inputPerMillion, outputPerMillion, currency } }`, minor units). Calls without a price are counted and flagged, and the cost is shown as a lower bound.
 - CSV cells that begin with `=`, `+`, `-` or `@` are prefixed with an apostrophe so a hostile company name can't run as a spreadsheet formula.
 
+## Integrations health and the credential vault
+
+`/integrations` shows whether the database, each AI provider, each mailbox (SMTP and IMAP) and n8n are working. Status is a small state machine kept per integration: one failed check is *degraded*, three in a row is *down*, one success is *healthy* again, and "last worked" is never overwritten by a failure. Checks run on **Check now** and every 15 minutes in the existing maintenance workflow.
+
+What a check does, and doesn't: the database gets `SELECT 1`; a mailbox gets a real login (SMTP handshake, IMAP read-only connect) and **never sends mail**; n8n gets an HTTP request to its base URL. AI providers are judged from the app's own recorded calls, so no quota is spent probing them: a provider with no calls in the last 7 days doesn't appear, and one recorded call is counted once, so a single failure can't turn into "down" just by waiting. Anything that can't be probed honestly (for example an inbound webhook we only receive) shows as *not set up* or *no data yet*, not as a made-up status. Stored error text has secrets removed.
+
+**Key rotation.** Mailbox passwords are AES-256-GCM encrypted. By default they use a key derived from `AUTH_SECRET` (unchanged from before). To rotate without losing anything: set `VAULT_KEY_2` (32+ random characters), set `VAULT_ACTIVE_VERSION=2`, redeploy, then press **Re-encrypt credentials**. Each value is re-encrypted, decrypted again and compared before it is written; one that fails (for example its old key was removed) is reported and left untouched, and the run can be repeated. Keep old keys set until the page says nothing is left on them. Every rotation is audited (counts only, never values). A guard test fails if a new encrypted column is added to the schema without being covered by rotation.
+
+Not built: credentials for AI providers and other third-party services still come from environment variables (not the database), and webhook signing-secret management and routing edits are not part of this step.
+
 ## Design system
 
 All colour comes from semantic tokens in `src/app/globals.css` (`background`, `surface`, `surface-raised`, `border`, `border-strong`, `foreground`, `muted`, `accent`, `success`, `warning`, `danger`, `info`), defined once each for light and dark and resolved in three states: system preference, explicit light, explicit dark. Components use the tokens through Tailwind classes and never a colour literal, so a theme change is a token change. Text and control pairs were checked against WCAG AA (4.5:1 for text, 3:1 for controls) on every surface.

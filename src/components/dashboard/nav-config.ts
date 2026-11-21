@@ -7,6 +7,7 @@ import {
   CalendarDays,
   CheckSquare,
   FileBarChart,
+  HeartPulse,
   KanbanSquare,
   LayoutDashboard,
   LayoutTemplate,
@@ -81,6 +82,7 @@ export const navSections: NavSection[] = [
       { label: "Workflows", href: "/workflows", icon: Workflow },
       { label: "Activity", href: "/activity", icon: Activity },
       { label: "n8n", href: "/n8n", icon: Plug },
+      { label: "Integrations health", href: "/integrations", icon: HeartPulse },
     ],
   },
   {

@@ -1712,3 +1712,22 @@ model MergeRecord {
   @@index([primaryCompanyId])
   @@index([mergedAt])
 }
+
+// ---------------------------------------------------------------------
+// Integration health (M12). One row per thing we depend on; status is a
+// small state machine (see src/server/services/integrations/health-state.ts).
+// `status` is a string validated in code, so adding a state needs no migration.
+// ---------------------------------------------------------------------
+model IntegrationHealth {
+  key                 String    @id
+  kind                String
+  label               String
+  status              String    @default("UNCONFIGURED")
+  consecutiveFailures Int       @default(0)
+  lastCheckedAt       DateTime?
+  lastSuccessAt       DateTime?
+  lastFailureAt       DateTime?
+  lastError           String?
+  latencyMs           Int?
+  updatedAt           DateTime  @updatedAt
+}

@@ -4,7 +4,7 @@ import { db } from "@/server/db";
 import type { EmailMessage, EmailProvider } from "@/server/providers/email-provider";
 import { addSuppression } from "../suppression";
 import { evaluateGate, sendViaGate, SendBlockedError } from "../send-gate";
-import { defaultRunnerDeps, runCampaignTick, type RunnerDeps } from "./runner";
+import { defaultRunnerDeps, runCampaignTick, runLegacyFollowUpTick, type RunnerDeps } from "./runner";
 import { approveStepTemplate, completeOutreachCampaign, createOutreachCampaign, launchOutreachCampaign, pauseOutreachCampaign, resumeOutreachCampaign, updateOutreachCampaign, CampaignValidationError } from "./service";
 import { approveFollowUp, editFollowUp, ReviewError } from "./review";
 import { setKillSwitch } from "./kill-switch";
@@ -274,19 +274,15 @@ describeDb("outreach campaigns against real Postgres", () => {
       expect((await followUps(c.id))[0].scheduledFor).toEqual(new Date("2026-03-16T09:00:00Z")); // Monday 09:00
     });
 
-    it("the old global Day 3/7/14 sequence never touches campaign follow-ups", async () => {
+    it("the global Day 3/7/14 tick never touches campaign follow-ups, even approved ones that are due", async () => {
       const c = await activeCampaign();
       const l = await makeLead();
-      const o = await sentOutreach(c.id, l, new Date(Date.now() - 30 * DAY));
-      const fu = await db.followUp.create({ data: { outreachId: o.id, campaignId: c.id, sequenceStep: 1, dayOffset: 3, scheduledFor: new Date(Date.now() - DAY), status: "SCHEDULED" } });
-      process.env.FOLLOWUP_AUTOSEND_ENABLED = "true"; // even with unreviewed auto-send on...
-      try {
-        const { runDueFollowUps } = await import("../outreach");
-        await runDueFollowUps();
-      } finally {
-        delete process.env.FOLLOWUP_AUTOSEND_ENABLED;
-      }
-      expect((await db.followUp.findUniqueOrThrow({ where: { id: fu.id } })).status).toBe("SCHEDULED"); // ...it is left alone
+      const o = await sentOutreach(c.id, l, new Date(IN_WINDOW.getTime() - 30 * DAY));
+      const fu = await db.followUp.create({
+        data: { outreachId: o.id, campaignId: c.id, sequenceStep: 1, dayOffset: 3, scheduledFor: new Date(IN_WINDOW.getTime() - DAY), status: "SCHEDULED", reviewStatus: "APPROVED", subject: "s", body: "b", approvedById: userId },
+      });
+      await runLegacyFollowUpTick(deps(IN_WINDOW));
+      expect((await db.followUp.findUniqueOrThrow({ where: { id: fu.id } })).status).toBe("SCHEDULED"); // it is the campaign's to send
       expect(provider.sent).toHaveLength(0);
     });
   });

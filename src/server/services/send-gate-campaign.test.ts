@@ -7,7 +7,6 @@ const base = (kind: SendKind, over: Partial<GateFacts> = {}): GateFacts => ({
   suppression: null,
   companyUnsubscribed: false,
   hasHumanApproval: true,
-  followUpAutoSendEnabled: false,
   complianceConfigured: true,
   ...over,
 });

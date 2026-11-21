@@ -5,7 +5,8 @@ import { checkOutreachQuality } from "../outreach-quality";
 import { getOutreachTraining } from "../settings";
 
 /**
- * The follow-up review queue. A REVIEW_EACH follow-up is drafted ahead of its send time and waits here;
+ * The follow-up review queue, for campaign follow-ups and the global Day 3/7/14 sequence alike. A reviewed
+ * follow-up is drafted ahead of its send time and waits here;
  * it can only ever be sent after a person approves THIS text. Editing the text withdraws any approval.
  * Approving does not send: the campaign runner sends it when it is due and the window, cap and gate allow.
  */
@@ -39,7 +40,7 @@ async function assertCleanText(subject: string, body: string) {
 
 async function loadPending(id: string) {
   const fu = await db.followUp.findUnique({ where: { id }, include: { outreach: { include: { company: true } } } });
-  if (!fu || !fu.campaignId) throw new ReviewError("Follow-up not found.");
+  if (!fu) throw new ReviewError("Follow-up not found.");
   if (fu.status !== "SCHEDULED") throw new ReviewError(`This follow-up is already ${fu.status.toLowerCase()}.`);
   if (!fu.subject || !fu.body) throw new ReviewError("This follow-up hasn't been drafted yet.");
   return fu;
@@ -76,5 +77,22 @@ export async function rejectFollowUp(id: string, userId: string, reason: string)
     data: { reviewStatus: "REJECTED", status: "STOPPED", stoppedReason: `Rejected in review: ${why}`, approvedById: null, approvedAt: null },
   });
   await audit({ actor: "USER", userId, action: "followup.reject", entityType: "FollowUp", entityId: id, detail: { campaignId: fu.campaignId, reason: why } });
+  return updated;
+}
+
+/**
+ * Puts a follow-up that failed back in the queue to be tried again. Its approval (if any) is kept: the text
+ * hasn't changed, only the delivery failed. The gate and the stop rules are checked again when it is sent.
+ */
+export async function retryFollowUp(id: string, userId: string) {
+  const fu = await db.followUp.findUnique({ where: { id }, include: { outreach: { include: { company: true } } } });
+  if (!fu) throw new ReviewError("Follow-up not found.");
+  if (fu.status !== "FAILED") throw new ReviewError("Only a failed follow-up can be retried.");
+  const updated = await db.followUp.update({
+    where: { id },
+    data: { status: "SCHEDULED", attempts: 0, lastError: null, stoppedReason: null, claimedAt: null, scheduledFor: new Date() },
+  });
+  await audit({ actor: "USER", userId, action: "followup.retry", entityType: "FollowUp", entityId: id, detail: { campaignId: fu.campaignId } });
+  await logActivity({ companyId: fu.outreach.companyId, leadId: fu.outreach.leadId, type: "NOTE", message: `Follow-up (step ${fu.sequenceStep}) for ${fu.outreach.company.name} was put back in the queue to retry.` });
   return updated;
 }

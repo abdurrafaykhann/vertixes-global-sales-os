@@ -11,6 +11,9 @@ interface FollowUpRow {
   status: "SCHEDULED" | "SENT" | "STOPPED" | "FAILED";
   sentAt: string | null;
   stoppedReason: string | null;
+  reviewStatus?: "NOT_REQUIRED" | "PENDING_REVIEW" | "APPROVED" | "REJECTED";
+  attempts?: number;
+  lastError?: string | null;
   outreach: {
     leadId: string;
     company: { name: string };
@@ -50,7 +53,17 @@ export function FollowUpsTable() {
     const data = await res.json();
     setRunning(false);
     if (res.ok) {
-      setRunResult(`Processed ${data.processed}: ${data.sent} sent, ${data.stopped} stopped, ${data.failed} failed.`);
+      setRunResult(`${data.followUpsSent} sent, ${data.followUpsDrafted} drafted for review, ${data.awaitingReview} waiting for your approval, ${data.stopped} stopped, ${data.retried} to retry, ${data.failed} failed.`);
+    }
+    load();
+  }
+
+  async function retry(id: string) {
+    const res = await fetch(`/api/followups/${id}/retry`, { method: "POST" });
+    if (!res.ok) {
+      const data = await res.json().catch(() => null);
+      window.alert(data?.error ?? "Couldn't retry this follow-up.");
+      return;
     }
     load();
   }
@@ -75,7 +88,7 @@ export function FollowUpsTable() {
           disabled={running}
           className="rounded-md bg-accent text-accent-foreground text-xs font-medium px-3 py-1.5 disabled:opacity-60"
         >
-          {running ? "Running..." : "Run due follow-ups now"}
+          {running ? "Running..." : "Run the scheduler now"}
         </button>
         {runResult && <span className="text-xs text-muted">{runResult}</span>}
       </div>
@@ -115,12 +128,24 @@ export function FollowUpsTable() {
                     >
                       {f.status}
                     </span>
+                    {f.status === "SCHEDULED" && f.reviewStatus === "PENDING_REVIEW" && <div className="text-xs text-muted mt-1">Waiting for your review</div>}
+                    {f.status === "SCHEDULED" && f.reviewStatus === "APPROVED" && <div className="text-xs text-muted mt-1">Approved, sends when due</div>}
+                    {f.status === "SCHEDULED" && (f.attempts ?? 0) > 0 && (
+                      <div className="text-xs text-warning mt-1">
+                        Retrying (attempt {f.attempts} failed{f.lastError ? `: ${f.lastError}` : ""})
+                      </div>
+                    )}
                     {f.stoppedReason && <div className="text-xs text-muted mt-1">{f.stoppedReason}</div>}
                   </td>
                   <td className="px-4 py-3 text-right">
                     {f.status === "SCHEDULED" && (
                       <button onClick={() => stop(f.id)} className="text-xs text-danger">
                         Stop
+                      </button>
+                    )}
+                    {f.status === "FAILED" && (
+                      <button onClick={() => retry(f.id)} className="text-xs text-accent">
+                        Retry
                       </button>
                     )}
                   </td>

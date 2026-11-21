@@ -99,7 +99,6 @@ describeDb("SendGate + suppression against real Postgres", () => {
   });
 
   it("an unreviewed follow-up is blocked at the gate, whatever the caller does", async () => {
-    delete process.env.FOLLOWUP_AUTOSEND_ENABLED;
     const { provider, sent } = fakeProvider();
     await expect(
       sendViaGate({ kind: "FOLLOWUP", to: "ok@acme.example", approvedByUserId: null, provider, message: { to: "ok@acme.example", subject: "Hi", body: "Hello." } }),

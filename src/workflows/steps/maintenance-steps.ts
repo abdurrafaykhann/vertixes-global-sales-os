@@ -1,5 +1,5 @@
 import { checkInboxAndClassify } from "@/server/services/inbox/sync";
-import { runDueFollowUps } from "@/server/services/outreach";
+import { runLegacyFollowUpTick, type TickSummary as FollowUpSummary } from "@/server/services/outreach-campaigns/runner";
 import { recoverStuckWork, type RecoverySummary } from "@/server/services/job-recovery";
 import { startBulkJobRunner } from "@/server/services/background-jobs";
 import { startResearchRunner } from "@/server/services/research-launch";
@@ -26,18 +26,13 @@ export async function pollInboxStep(): Promise<InboxPollResult> {
 }
 
 /**
- * Sends due follow-ups only if unreviewed auto-send is explicitly enabled; otherwise they stay scheduled
- * (SendGate also refuses them independently). Always safe to run.
+ * Moves the global Day 3/7/14 follow-ups along: drafts them ahead into the review queue and sends the ones a
+ * person has approved, inside the sending window, through SendGate. Nothing unreviewed can go out. Always safe
+ * to run.
  */
-export async function followUpScanStep(): Promise<{
-  processed: number;
-  sent: number;
-  stopped: number;
-  failed: number;
-  skippedAutoSendOff: number;
-}> {
+export async function followUpScanStep(): Promise<FollowUpSummary> {
   "use step";
-  return runDueFollowUps();
+  return runLegacyFollowUpTick();
 }
 
 /** Restarts drivers for background jobs and research runs that went quiet. */

@@ -10,9 +10,8 @@ import {
   getComplianceConfig,
   isComplianceConfigured,
 } from "./compliance";
-import { isFollowUpAutoSendEnabled } from "./safety-switches";
 import { checkSuppressed, type SuppressionMatch } from "./suppression";
-import { loadCampaignFacts } from "./outreach-campaigns/gate-facts";
+import { loadCampaignFacts, loadDefaultWindowFacts } from "./outreach-campaigns/gate-facts";
 import { isKillSwitchOn } from "./outreach-campaigns/kill-switch";
 
 /**
@@ -26,8 +25,10 @@ import { isKillSwitchOn } from "./outreach-campaigns/kill-switch";
  *   1. INVALID_RECIPIENT              the address is not a syntactically valid email
  *   2. SUPPRESSED                     the address or its domain is on the do-not-contact list
  *   3. COMPANY_UNSUBSCRIBED           someone at this company already opted out
- *   4. NOT_APPROVED                   OUTREACH/REPLY need a human approval; a FOLLOWUP needs
- *                                     a human approval or the explicit auto-send switch
+ *   4. NOT_APPROVED                   every OUTREACH, REPLY and FOLLOWUP needs a person's approval of THAT
+ *                                     message (or, for a follow-up, of the wording it is filled into).
+ *                                     There is no switch that relaxes this: unreviewed AI-written mail
+ *                                     cannot be sent by any caller, configuration or flag.
  *   5. COMPLIANCE_NOT_CONFIGURED      OUTREACH/FOLLOWUP need a sender identity + postal address
  *                                     (a REPLY to someone who wrote to us carries no footer)
  *   6-8. Campaign rules (only for mail sent as part of an outreach campaign):
@@ -66,8 +67,6 @@ export interface GateFacts {
   companyUnsubscribed: boolean;
   /** A signed-in human explicitly approved THIS message. */
   hasHumanApproval: boolean;
-  /** FOLLOWUP_AUTOSEND_ENABLED === "true". */
-  followUpAutoSendEnabled: boolean;
   complianceConfigured: boolean;
   /** The global outbound kill switch is on. Absent = off. */
   killSwitch?: boolean;
@@ -103,16 +102,11 @@ export function decideSend(f: GateFacts): GateDecision {
     };
   }
 
-  const approved =
-    f.kind === "FOLLOWUP" ? f.hasHumanApproval || f.followUpAutoSendEnabled : f.hasHumanApproval;
-  if (!approved) {
+  if (!f.hasHumanApproval) {
     return {
       allowed: false,
       code: "NOT_APPROVED",
-      reason:
-        f.kind === "FOLLOWUP"
-          ? "Blocked: follow-ups need human approval, and unreviewed auto-send (FOLLOWUP_AUTOSEND_ENABLED) is off."
-          : "Blocked: this message has not been approved by a person.",
+      reason: "Blocked: this message has not been approved by a person.",
     };
   }
 
@@ -171,6 +165,8 @@ export interface GateRequest {
   campaignId?: string | null;
   /** The moment to evaluate campaign windows and caps at. Defaults to now; tests and the scheduler pass it. */
   now?: Date;
+  /** For scheduled mail outside any campaign: apply the default sending window (Settings). */
+  defaultWindow?: boolean;
 }
 
 async function companyHasUnsubscribed(companyId: string | null | undefined): Promise<boolean> {
@@ -190,7 +186,7 @@ export async function evaluateGate(req: GateRequest): Promise<GateDecision> {
     ? await Promise.all([checkSuppressed(to), companyHasUnsubscribed(req.companyId)])
     : [null, false];
 
-  const [killSwitch, campaign] = await Promise.all([isKillSwitchOn(), loadCampaignFacts(req.campaignId, req.now)]);
+  const [killSwitch, campaign] = await Promise.all([isKillSwitchOn(), req.campaignId ? loadCampaignFacts(req.campaignId, req.now) : req.defaultWindow ? loadDefaultWindowFacts(req.now) : Promise.resolve(null)]);
 
   return decideSend({
     kind: req.kind,
@@ -198,7 +194,6 @@ export async function evaluateGate(req: GateRequest): Promise<GateDecision> {
     suppression,
     companyUnsubscribed,
     hasHumanApproval: Boolean(req.approvedByUserId),
-    followUpAutoSendEnabled: isFollowUpAutoSendEnabled(),
     complianceConfigured: isComplianceConfigured(getComplianceConfig()),
     killSwitch,
     campaign,

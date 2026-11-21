@@ -1,6 +1,7 @@
 import { db } from "@/server/db";
 import type { CampaignFacts } from "../send-gate";
 import { capRemaining, isWithinSendWindow, startOfLocalDay } from "./policy";
+import { getDefaultSendWindow } from "./default-window";
 
 /** Counts everything a campaign has sent since its local midnight (first emails + follow-ups). */
 export async function campaignSentToday(campaignId: string, timezone: string, now: Date = new Date()): Promise<number> {
@@ -24,4 +25,10 @@ export async function loadCampaignFacts(campaignId: string | null | undefined, n
     withinWindow: isWithinSendWindow(now, { timezone: c.timezone, days: c.sendDays, startHour: c.windowStartHour, endHour: c.windowEndHour }),
     capRemaining: capRemaining(sent, c.dailyCap),
   };
+}
+
+/** Facts for scheduled mail outside a campaign: only the default window applies (no campaign status or cap). */
+export async function loadDefaultWindowFacts(now: Date = new Date()): Promise<CampaignFacts> {
+  const w = await getDefaultSendWindow();
+  return { status: "ACTIVE", withinWindow: isWithinSendWindow(now, w), capRemaining: Number.MAX_SAFE_INTEGER };
 }

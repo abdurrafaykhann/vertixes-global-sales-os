@@ -1081,6 +1081,9 @@ model FollowUp {
   // Claim marker so two overlapping scheduler runs can't both send the same follow-up.
   claimedAt     DateTime?
   sentMessageId String?
+  // Retry bookkeeping: a transient send failure reschedules with backoff, up to a limit (see retry-policy.ts).
+  attempts      Int                  @default(0)
+  lastError     String?
   createdAt     DateTime             @default(now())
   updatedAt     DateTime             @updatedAt
 

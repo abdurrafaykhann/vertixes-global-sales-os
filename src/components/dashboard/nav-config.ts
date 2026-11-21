@@ -6,6 +6,7 @@ import {
   BookOpen,
   CalendarDays,
   CheckSquare,
+  FileBarChart,
   KanbanSquare,
   LayoutDashboard,
   LayoutTemplate,
@@ -85,6 +86,7 @@ export const navSections: NavSection[] = [
   {
     items: [
       { label: "Analytics", href: "/analytics", icon: BarChart3 },
+      { label: "Reports", href: "/reports", icon: FileBarChart },
       { label: "Settings", href: "/settings", icon: Settings },
     ],
   },

@@ -89,6 +89,18 @@ Vercel (auto-deploy from the production branch) + a hosted Postgres such as Neon
 
 Verified by automated checks (typecheck, lint, 131 unit tests, production build) and by manual runs against a local database: login and throttling, the audit writer, the SSRF-safe fetcher, SendGate with a capturing mail provider (blocks, footer, headers, unsubscribe loop), provenance recording, AI run recording, and the lead page. The research, outreach and reply pipelines were verified live in earlier development sessions but are **not yet covered by end-to-end automated tests**; the research grounding check is unit-tested but has not yet been exercised by a live AI research run.
 
+## Reports
+
+`/reports` shows activity over time, the lead funnel, outreach performance (by angle, framework, inbox or campaign), deliverability by inbox, pipeline, and AI usage and cost, for a preset or a custom date range. Every number is counted from records in the app (nothing is estimated), every chart has a table under it, and every report downloads as CSV (`/api/reports/<name>/csv`) with the same rows as the page.
+
+How to read it honestly:
+
+- Ranges are UTC and half-open internally; custom dates are inclusive as a person reads them (max 366 days). Charts use days up to 31 days, weeks up to about six months, then months.
+- The funnel follows the cohort of leads *added* in the range and counts a lead at every stage it reached or passed, so conversions never exceed 100%.
+- Performance and deliverability cover **first emails** sent in the range. Follow-ups don't record which inbox sent them. Spam complaints are not reported back over IMAP, so they are shown as not tracked rather than zero. Small groups are shown as they are: weigh a rate by the number it is based on.
+- AI **cost** needs prices, which providers don't report. Set them under Settings key `ai.prices` (`{ "provider/model": { inputPerMillion, outputPerMillion, currency } }`, minor units). Calls without a price are counted and flagged, and the cost is shown as a lower bound.
+- CSV cells that begin with `=`, `+`, `-` or `@` are prefixed with an apostrophe so a hostile company name can't run as a spreadsheet formula.
+
 ## Design system
 
 All colour comes from semantic tokens in `src/app/globals.css` (`background`, `surface`, `surface-raised`, `border`, `border-strong`, `foreground`, `muted`, `accent`, `success`, `warning`, `danger`, `info`), defined once each for light and dark and resolved in three states: system preference, explicit light, explicit dark. Components use the tokens through Tailwind classes and never a colour literal, so a theme change is a token change. Text and control pairs were checked against WCAG AA (4.5:1 for text, 3:1 for controls) on every surface.
@@ -111,10 +123,8 @@ Compliance requirements differ by country and change over time. This software pr
 
 ## Known gaps
 
-- No bounce handling yet (a hard bounce doesn't automatically suppress the address).
-- Unmatched inbound mail (bounces, replies from another address) is counted but not stored.
 - Lead scores are stored without their reasoning (planned with the scoring rework).
-- No pagination on the leads table; no roles enforced beyond a single admin.
+- No roles are enforced beyond a single admin (planned with the settings and administration work).
 - The durable workflows have been run end to end locally, but **not yet on Vercel itself**: schedule validity, `CRON_SECRET` delivery and the managed workflow runtime are verified only by the platform's docs until the first deploy.
 - 7 high-severity advisories remain in the auth, Prisma and nodemailer dependency chains (no safe in-range fix).
 

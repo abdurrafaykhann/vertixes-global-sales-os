@@ -7,6 +7,7 @@ import { approveAndSendOutreach } from "../outreach";
 import { defaultRunnerDeps, runCampaignTick, type RunnerDeps } from "./runner";
 import { approveStepTemplate, createOutreachCampaign, launchOutreachCampaign } from "./service";
 import { approveFollowUp } from "./review";
+import { normalizeMessageId } from "../inbox/threading";
 
 /**
  * The whole path, end to end, over real SMTP to a sandbox server:
@@ -117,6 +118,9 @@ describeDb("outreach campaign, end to end over SMTP", () => {
 
     const sent = await db.outreach.findUniqueOrThrow({ where: { id: first.id } });
     expect(sent).toMatchObject({ status: "SENT", approvedById: user.id });
+    // The Message-ID we store is the one that really went over the wire: replies are threaded by it.
+    expect(sent.sentMessageId).toBeTruthy();
+    expect(sent.sentMessageId).toBe(normalizeMessageId(m1.headers["message-id"]));
     // Campaign mail follows the campaign's sequence, not the global Day 3/7/14 schedule.
     expect(await db.followUp.count({ where: { campaignId: null } })).toBe(0);
 
@@ -134,6 +138,8 @@ describeDb("outreach campaign, end to end over SMTP", () => {
     expect(m2.headers.subject).toBe("A quick follow-up for Ely Dental");
     expect(m2.body).toContain("Hi Jo,"); // the title is skipped: "Dr Jo Bloggs" -> Jo
     expect(m2.body).toContain("25 Wharton Street");
+    const sentFollowUp = await db.followUp.findFirstOrThrow({ where: { campaignId: campaign.id, sequenceStep: 1 } });
+    expect(sentFollowUp.sentMessageId).toBe(normalizeMessageId(m2.headers["message-id"]));
 
     // 6. Day 6: the reviewed step is drafted ahead of time (within 24h of its due date). Still not sent.
     await runCampaignTick(deps(new Date(t0.getTime() + 6.5 * DAY)));

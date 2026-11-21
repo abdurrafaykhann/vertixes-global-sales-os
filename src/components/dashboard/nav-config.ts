@@ -2,6 +2,7 @@ import {
   Activity,
   BarChart3,
   Bot,
+  Inbox,
   BookOpen,
   CalendarDays,
   KanbanSquare,
@@ -56,6 +57,7 @@ export const navSections: NavSection[] = [
     items: [
       { label: "Outreach", href: "/outreach", icon: Send },
       { label: "Outreach campaigns", href: "/outreach/campaigns", icon: ListOrdered },
+      { label: "Inbox", href: "/inbox", icon: Inbox },
       { label: "Conversations", href: "/conversations", icon: MessagesSquare },
       { label: "Follow-ups", href: "/followups", icon: Repeat },
       { label: "Meetings", href: "/meetings", icon: CalendarDays },

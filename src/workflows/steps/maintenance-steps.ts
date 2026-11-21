@@ -1,4 +1,4 @@
-import { checkInboxAndClassify } from "@/server/services/conversations";
+import { checkInboxAndClassify } from "@/server/services/inbox/sync";
 import { runDueFollowUps } from "@/server/services/outreach";
 import { recoverStuckWork, type RecoverySummary } from "@/server/services/job-recovery";
 import { startBulkJobRunner } from "@/server/services/background-jobs";

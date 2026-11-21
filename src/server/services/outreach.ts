@@ -18,6 +18,7 @@ import {
 } from "./settings";
 import { followUpDraftResultSchema } from "@/lib/validation/outreach";
 import { hasUnsubscribed } from "./conversations";
+import { normalizeMessageId } from "./inbox/threading";
 import { buildStrategistContext, runOutreachStrategist } from "./outreach-strategist";
 import { generateOutreachVariants, buildOutreachFactsList, finalizeOutreachBody } from "./outreach-variants";
 import { checkOutreachQualityAI } from "./outreach-qc";
@@ -350,8 +351,9 @@ async function deliverApprovedOutreach(outreach: DeliverableOutreach, userId: st
     throw new EmailProviderNotConfiguredError();
   }
 
+  let sentMessageId: string | null = null;
   try {
-    await sendViaGate({
+    const result = await sendViaGate({
       kind: "OUTREACH",
       to: outreach.contact.email,
       companyId: outreach.companyId,
@@ -360,6 +362,8 @@ async function deliverApprovedOutreach(outreach: DeliverableOutreach, userId: st
       provider: emailProvider,
       message: { to: outreach.contact.email, subject: outreach.subject, body: outreach.body },
     });
+    // Kept so a reply can be threaded by In-Reply-To / References instead of guessed from the sender.
+    sentMessageId = normalizeMessageId(result.messageId);
   } catch (err) {
     await db.outreach.update({
       where: { id },
@@ -377,7 +381,7 @@ async function deliverApprovedOutreach(outreach: DeliverableOutreach, userId: st
   const sentAt = new Date();
   const updated = await db.outreach.update({
     where: { id },
-    data: { status: "SENT", sentAt, emailAccountId: accountId },
+    data: { status: "SENT", sentAt, emailAccountId: accountId, sentMessageId },
   });
   if (accountId) await recordAccountSend(accountId);
   else await recordDailySendUsage(1);
@@ -611,7 +615,7 @@ export async function runDueFollowUps() {
       const { provider: emailProvider, accountId } = await pickEmailProviderForSend();
       if (!emailProvider.isConfigured()) throw new EmailProviderNotConfiguredError();
 
-      await sendViaGate({
+      const result = await sendViaGate({
         kind: "FOLLOWUP",
         to: fu.outreach.contact.email,
         companyId: fu.outreach.companyId,
@@ -622,7 +626,7 @@ export async function runDueFollowUps() {
 
       await db.followUp.update({
         where: { id: fu.id },
-        data: { status: "SENT", subject: draft.subject, body: draft.body, sentAt: new Date() },
+        data: { status: "SENT", subject: draft.subject, body: draft.body, sentAt: new Date(), sentMessageId: normalizeMessageId(result.messageId) },
       });
       if (accountId) await recordAccountSend(accountId);
       else await recordDailySendUsage(1);

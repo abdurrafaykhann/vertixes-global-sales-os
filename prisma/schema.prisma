@@ -943,6 +943,12 @@ model Outreach {
   campaignId        String?
   campaign          OutreachCampaign?  @relation(fields: [campaignId], references: [id], onDelete: SetNull)
   stepIndex         Int                @default(0)
+  // The Message-ID of the email we actually sent (normalised), so replies can be threaded by
+  // In-Reply-To / References instead of guessing from the sender address (M7).
+  sentMessageId     String?
+  // Set when the receiving server reported a permanent delivery failure.
+  bouncedAt         DateTime?
+  bounceReason      String?
   createdAt         DateTime           @default(now())
   updatedAt         DateTime           @updatedAt
 
@@ -955,6 +961,7 @@ model Outreach {
   @@index([status])
   @@index([leadId])
   @@index([campaignId])
+  @@index([sentMessageId])
 }
 
 enum RelevanceLevel {
@@ -1073,14 +1080,16 @@ model FollowUp {
   approvedAt    DateTime?
   // Claim marker so two overlapping scheduler runs can't both send the same follow-up.
   claimedAt     DateTime?
+  sentMessageId String?
   createdAt     DateTime             @default(now())
   updatedAt     DateTime             @updatedAt
 
+  // One row per campaign step per outreach, so overlapping scheduler runs cannot duplicate a step.
+  @@unique([outreachId, stepId])
   @@index([status, scheduledFor])
   @@index([outreachId])
   @@index([campaignId, reviewStatus])
-  // One row per campaign step per outreach, so overlapping scheduler runs cannot duplicate a step.
-  @@unique([outreachId, stepId])
+  @@index([sentMessageId])
 }
 
 enum FollowUpReviewStatus {
@@ -1424,4 +1433,92 @@ model SequenceStep {
   createdAt            DateTime         @default(now())
 
   @@unique([campaignId, stepIndex])
+}
+
+// ---------------------------------------------------------------------
+// Email inbox (M7): every inbound message is kept, nothing is silently dropped
+// ---------------------------------------------------------------------
+
+enum MailKind {
+  HUMAN
+  BOUNCE
+  AUTO_REPLY
+}
+
+enum MailStatus {
+  MATCHED
+  UNMATCHED
+  IGNORED
+}
+
+// Where we are in each mailbox. Mail is read by UID, never by the unread flag, and nothing about the
+// mailbox is ever modified. A changed uidValidity means the server renumbered the mailbox: start over.
+model MailAccountSyncState {
+  id           String    @id @default(cuid())
+  // EmailAccount.id, or "env" for the single mailbox configured through environment variables.
+  accountKey   String
+  mailbox      String    @default("INBOX")
+  uidValidity  String?
+  lastUid      Int       @default(0)
+  lastPolledAt DateTime?
+  lastError    String?
+  updatedAt    DateTime  @updatedAt
+
+  @@unique([accountKey, mailbox])
+}
+
+model MailThread {
+  id            String   @id @default(cuid())
+  // The Message-ID that started the conversation (the first of References, else In-Reply-To, else itself).
+  rootMessageId String   @unique
+  subject       String?
+  outreachId    String?
+  lastMessageAt DateTime
+  createdAt     DateTime @default(now())
+
+  messages MailMessage[]
+
+  @@index([outreachId])
+}
+
+model MailMessage {
+  id              String      @id @default(cuid())
+  accountKey      String
+  uid             Int?
+  // Normalised Message-ID (no angle brackets, lower-case), or a synthesised id when the mail had none.
+  messageId       String
+  // The Message-ID exactly as received (angle brackets and all), for building In-Reply-To headers.
+  rawMessageId    String?
+  inReplyTo       String?
+  references      String[]
+  fromEmail       String?
+  fromName        String?
+  toEmails        String[]
+  subject         String?
+  // Truncated (see MAX_BODY_CHARS); wiped when a person marks the message as ignored.
+  bodyText        String      @default("")
+  receivedAt      DateTime
+  // The few headers the classifier acted on, kept so a decision can be explained later.
+  headers         Json?
+  kind            MailKind    @default(HUMAN)
+  bounceRecipient String?
+  bounceStatus    String?
+  bouncePermanent Boolean?
+  status          MailStatus  @default(UNMATCHED)
+  // How it was attributed: in-reply-to | references | thread | sender | manual.
+  matchedBy       String?
+  threadId        String?
+  thread          MailThread? @relation(fields: [threadId], references: [id], onDelete: SetNull)
+  outreachId      String?
+  attributedById  String?
+  // When the follow-on work (classification, bounce handling) finished. Null = still to do; retried each sync.
+  processedAt     DateTime?
+  createdAt       DateTime    @default(now())
+
+  @@unique([accountKey, messageId])
+  @@index([status, receivedAt])
+  @@index([kind])
+  @@index([threadId])
+  @@index([outreachId])
+  @@index([processedAt])
 }

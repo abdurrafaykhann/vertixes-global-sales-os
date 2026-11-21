@@ -5,6 +5,7 @@ import type { Audience } from "@/lib/validation/outreach-campaigns";
 import { logActivity } from "../activity";
 import { audit } from "../audit";
 import { hasUnsubscribed } from "../conversations";
+import { normalizeMessageId } from "../inbox/threading";
 import { recordAccountSend } from "../email-accounts";
 import { generateFollowUpDraft, generateOutreachDraft, sendQueuedCampaignOutreach, STOP_FOLLOWUP_STATUSES } from "../outreach";
 import { checkOutreachQuality } from "../outreach-quality";
@@ -323,8 +324,11 @@ async function sendDueFollowUps(c: CampaignWithSteps, deps: RunnerDeps, summary:
     try {
       const { provider, accountId } = await deps.pickProvider();
       if (!provider.isConfigured()) throw new EmailProviderNotConfiguredError();
-      await sendViaGate({ ...req, provider, message: { to: o.contact.email, subject, body } });
-      await db.followUp.update({ where: { id: fu.id }, data: { status: "SENT", subject, body, sentAt: deps.now(), claimedAt: null } });
+      const result = await sendViaGate({ ...req, provider, message: { to: o.contact.email, subject, body } });
+      await db.followUp.update({
+        where: { id: fu.id },
+        data: { status: "SENT", subject, body, sentAt: deps.now(), claimedAt: null, sentMessageId: normalizeMessageId(result.messageId) },
+      });
       await deps.recordSend(accountId);
       await logActivity({ companyId: o.companyId, leadId: o.leadId, type: "FOLLOWUP_SENT", message: `Campaign follow-up (step ${fu.sequenceStep}) sent to ${o.contact.email} for ${o.company.name}.` });
       await audit({

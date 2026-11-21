@@ -1,6 +1,5 @@
 import { db } from "@/server/db";
 import { getAIProvider } from "@/server/providers/get-ai-provider";
-import { getAllInboxProviders } from "@/server/providers/get-email-inbox-provider";
 import { pickEmailProviderForSend } from "@/server/providers/get-email-provider";
 import { EmailProviderNotConfiguredError } from "@/server/providers/email-provider";
 import { hasAnyEmailAccounts, recordAccountSend } from "./email-accounts";
@@ -10,6 +9,7 @@ import { logActivity } from "./activity";
 import { audit } from "./audit";
 import { sendViaGate } from "./send-gate";
 import { addSuppression } from "./suppression";
+import { buildReplyHeaders, normalizeMessageId } from "./inbox/threading";
 import { checkOutreachQuality } from "./outreach-quality";
 import {
   replyClassificationResultSchema,
@@ -126,143 +126,136 @@ function mentionsPricing(text: string): boolean {
   return PRICE_KEYWORDS.some((k) => lower.includes(k));
 }
 
+export interface ReplyDeps {
+  classify: typeof classifyReply;
+  draft: typeof draftResponse;
+}
+
+export const defaultReplyDeps: ReplyDeps = { classify: classifyReply, draft: draftResponse };
+
+export interface InboundReplyInput {
+  /** The Message-ID exactly as received (brackets included); the idempotency key. */
+  rawMessageId: string;
+  fromEmail: string;
+  subject: string | null;
+  body: string;
+  receivedAt: Date;
+  /** The outreach this reply was attributed to (by thread headers, sender address, or a person). */
+  outreachId: string;
+}
+
+export type ReplyOutcome = { status: "processed"; escalated: boolean } | { status: "duplicate" } | { status: "no-outreach" };
+
 /**
- * Polls the configured inbox for unseen replies, matches each to a
- * Contact/Outreach by sender email, classifies intent/sentiment,
- * drafts a recommended response, and escalates rather than auto-sends
- * when confidence is low, the intent is PRICE, or the body matches a
- * legal-topic keyword. No background job runner exists yet (same
- * limitation as the FollowUp engine) — call this from a manually-
- * triggered route for now.
+ * Turns an attributed human reply into a conversation message: classifies intent/sentiment, drafts a
+ * recommended response, and escalates (rather than auto-sending anything) when confidence is low, the
+ * intent is PRICE, or the body matches a legal-topic keyword. Safe to call twice for the same message.
+ * Receiving mail, finding its thread and recording it all happen in inbox/sync.ts; this is the part that
+ * interprets what the person said.
  */
-export async function checkInboxAndClassify() {
-  const inboxes = await getAllInboxProviders();
-  const messages = (await Promise.all(inboxes.map((inbox) => inbox.fetchUnseenMessages()))).flat();
+export async function processHumanReply(input: InboundReplyInput, deps: ReplyDeps = defaultReplyDeps): Promise<ReplyOutcome> {
+  const outreach = await db.outreach.findUnique({ where: { id: input.outreachId }, include: { contact: true, company: true } });
+  if (!outreach) return { status: "no-outreach" };
 
-  let processed = 0;
-  let escalated = 0;
-  let unmatched = 0;
+  // Messages stored before M7 kept the Message-ID with its angle brackets; match either form.
+  const bare = input.rawMessageId.replace(/^<|>$/g, "");
+  const existing = await db.message.findFirst({ where: { externalMessageId: { in: [input.rawMessageId, bare, `<${bare}>`] } } });
+  if (existing) return { status: "duplicate" };
+
+  // Who wrote: the outreach's contact, else a contact with the sender's address, else any contact at the
+  // company. The sender may be a colleague writing from a different address; the thread still belongs here.
+  const contact =
+    outreach.contact ??
+    (await db.contact.findFirst({ where: { companyId: outreach.companyId, email: input.fromEmail } })) ??
+    (await db.contact.findFirst({ where: { companyId: outreach.companyId } }));
+  const contactName = contact?.name ?? input.fromEmail;
+
   const settings = await getConversationSettings();
-
-  for (const email of messages) {
-    const contact = await db.contact.findFirst({ where: { email: email.fromEmail } });
-    if (!contact) {
-      unmatched++;
-      continue; // can't attribute this reply to a known contact — don't guess
-    }
-
-    const outreach = await db.outreach.findFirst({
-      where: { companyId: contact.companyId, status: "SENT" },
-      orderBy: { sentAt: "desc" },
+  let conversation = await db.conversation.findUnique({ where: { outreachId: outreach.id } });
+  if (!conversation) {
+    conversation = await db.conversation.create({
+      data: { outreachId: outreach.id, leadId: outreach.leadId, companyId: outreach.companyId, contactId: contact?.id },
     });
-    if (!outreach) {
-      unmatched++;
-      continue;
-    }
+  }
 
-    const existingByExternalId = await db.message.findUnique({
-      where: { externalMessageId: email.externalMessageId },
-    });
-    if (existingByExternalId) continue; // already processed (re-run safety)
+  const classification = await deps.classify(input.body, input.subject, contactName);
+  const legalHit = matchesLegalKeyword(input.body, settings.legalKeywords);
+  const priceMentioned = classification.intent === "PRICE" || mentionsPricing(input.body);
+  const mustEscalate = classification.confidence < settings.escalationConfidenceThreshold || priceMentioned || Boolean(legalHit);
 
-    let conversation = await db.conversation.findUnique({ where: { outreachId: outreach.id } });
-    if (!conversation) {
-      conversation = await db.conversation.create({
-        data: {
-          outreachId: outreach.id,
-          leadId: outreach.leadId,
-          companyId: outreach.companyId,
-          contactId: contact.id,
-        },
-      });
-    }
+  const recommendedResponse = classification.intent === "UNSUBSCRIBE" ? null : await deps.draft(outreach.companyId, contactName, input.body, classification.intent);
 
-    const classification = await classifyReply(email.body, email.subject, contact.name);
-    const legalHit = matchesLegalKeyword(email.body, settings.legalKeywords);
-    const priceMentioned = classification.intent === "PRICE" || mentionsPricing(email.body);
-    const mustEscalate =
-      classification.confidence < settings.escalationConfidenceThreshold || priceMentioned || Boolean(legalHit);
+  await db.message.create({
+    data: {
+      conversationId: conversation.id,
+      direction: "INBOUND",
+      subject: input.subject,
+      body: input.body,
+      fromEmail: input.fromEmail,
+      externalMessageId: input.rawMessageId,
+      intent: classification.intent,
+      sentiment: classification.sentiment,
+      confidence: classification.confidence,
+      recommendedResponse,
+      receivedAt: input.receivedAt,
+    },
+  });
 
-    const recommendedResponse =
-      classification.intent === "UNSUBSCRIBE" ? null : await draftResponse(outreach.companyId, contact.name, email.body, classification.intent);
+  await logActivity({
+    companyId: outreach.companyId,
+    leadId: outreach.leadId,
+    type: "REPLY_RECEIVED",
+    message: `Reply received from ${contactName} (${classification.intent}, ${classification.confidence}% confidence).`,
+  });
 
-    await db.message.create({
-      data: {
-        conversationId: conversation.id,
-        direction: "INBOUND",
-        subject: email.subject,
-        body: email.body,
-        fromEmail: email.fromEmail,
-        externalMessageId: email.externalMessageId,
-        intent: classification.intent,
-        sentiment: classification.sentiment,
-        confidence: classification.confidence,
-        recommendedResponse,
-        receivedAt: email.receivedAt,
-      },
-    });
-
+  let escalated = false;
+  if (classification.intent === "UNSUBSCRIBE") {
+    await db.conversation.update({ where: { id: conversation.id }, data: { status: "UNSUBSCRIBED" } });
+    await stopFollowUpsForOutreach(outreach.id, "Contact unsubscribed — never re-contacted.");
+    // Address-level do-not-contact entry, enforced by SendGate (audit F-05). The reply was AI-classified,
+    // so a mistaken entry can be removed from the suppression list by a person.
+    await addSuppression({
+      email: input.fromEmail,
+      reason: "UNSUBSCRIBED",
+      source: "reply-classified",
+      note: `Inbound reply classified UNSUBSCRIBE (${classification.confidence}% confidence).`,
+    }).catch((err) => console.error("[suppression] could not record unsubscribe:", err instanceof Error ? err.message : err));
+  } else if (mustEscalate) {
+    const reason = legalHit
+      ? `Legal-topic keyword matched: "${legalHit}".`
+      : priceMentioned
+        ? "Pricing question — requires human judgment."
+        : `Low classification confidence (${classification.confidence}%).`;
+    await db.conversation.update({ where: { id: conversation.id }, data: { status: "ESCALATED", escalationReason: reason, escalatedAt: new Date() } });
     await logActivity({
       companyId: outreach.companyId,
       leadId: outreach.leadId,
-      type: "REPLY_RECEIVED",
-      message: `Reply received from ${contact.name} (${classification.intent}, ${classification.confidence}% confidence).`,
+      type: "CONVERSATION_ESCALATED",
+      message: `Conversation escalated for ${contactName}: ${reason}`,
     });
-
-    if (classification.intent === "UNSUBSCRIBE") {
-      await db.conversation.update({
-        where: { id: conversation.id },
-        data: { status: "UNSUBSCRIBED" },
-      });
-      await stopFollowUpsForOutreach(outreach.id, "Contact unsubscribed — never re-contacted.");
-      // Address-level do-not-contact entry, enforced by SendGate (audit F-05). The reply was
-      // AI-classified, so a mistaken entry can be removed from the suppression list by a person.
-      await addSuppression({
-        email: email.fromEmail,
-        reason: "UNSUBSCRIBED",
-        source: "reply-classified",
-        note: `Inbound reply classified UNSUBSCRIBE (${classification.confidence}% confidence).`,
-      }).catch((err) => console.error("[suppression] could not record unsubscribe:", err instanceof Error ? err.message : err));
-    } else if (mustEscalate) {
-      const reason = legalHit
-        ? `Legal-topic keyword matched: "${legalHit}".`
-        : priceMentioned
-          ? "Pricing question — requires human judgment."
-          : `Low classification confidence (${classification.confidence}%).`;
-      await db.conversation.update({
-        where: { id: conversation.id },
-        data: { status: "ESCALATED", escalationReason: reason, escalatedAt: new Date() },
-      });
-      await logActivity({
-        companyId: outreach.companyId,
-        leadId: outreach.leadId,
-        type: "CONVERSATION_ESCALATED",
-        message: `Conversation escalated for ${contact.name}: ${reason}`,
-      });
-      escalated++;
-    } else {
-      await logActivity({
-        companyId: outreach.companyId,
-        leadId: outreach.leadId,
-        type: "AI_RESPONSE_DRAFTED",
-        message: `Recommended response drafted for ${contact.name} — pending human approval.`,
-      });
-    }
-
-    // A real reply is the real "stop on reply" signal — always stop
-    // remaining follow-ups for this outreach, escalated or not.
-    await stopFollowUpsForOutreach(outreach.id, "A reply was received.");
-
-    const lead = await db.lead.findUnique({ where: { id: outreach.leadId } });
-    if (lead && !STOP_LEAD_STATUSES.has(lead.status) && lead.status !== "REPLIED") {
-      await db.lead.update({ where: { id: outreach.leadId }, data: { status: "REPLIED" } });
-    }
-
-    processed++;
+    escalated = true;
+  } else {
+    await logActivity({
+      companyId: outreach.companyId,
+      leadId: outreach.leadId,
+      type: "AI_RESPONSE_DRAFTED",
+      message: `Recommended response drafted for ${contactName} — pending human approval.`,
+    });
   }
 
-  return { processed, escalated, unmatched, total: messages.length };
+  // A real reply is the real "stop on reply" signal: always stop remaining follow-ups for this outreach.
+  await stopFollowUpsForOutreach(outreach.id, "A reply was received.");
+
+  const lead = await db.lead.findUnique({ where: { id: outreach.leadId } });
+  if (lead && !STOP_LEAD_STATUSES.has(lead.status) && lead.status !== "REPLIED") {
+    await db.lead.update({ where: { id: outreach.leadId }, data: { status: "REPLIED" } });
+  }
+
+  return { status: "processed", escalated };
 }
+
+/** Stops everything still scheduled for an outreach (the first-email sequence and campaign follow-ups alike). */
+export { stopFollowUpsForOutreach };
 
 /**
  * A human approves (optionally editing) a recommended response and it
@@ -301,8 +294,10 @@ export async function approveAndSendResponse(messageId: string, userId: string, 
   if (await hasUnsubscribed(conversation.companyId)) {
     throw new Error("This company has an unsubscribe on file — sending is blocked.");
   }
-  if (!conversation.contact?.email) {
-    throw new Error("No contact email on file to send to.");
+  // Reply to whoever actually wrote (a colleague or alias may have answered), else the contact on file.
+  const to = inboundMessage.fromEmail ?? conversation.contact?.email;
+  if (!to) {
+    throw new Error("No email address to send to.");
   }
 
   const usingAccounts = await hasAnyEmailAccounts();
@@ -322,13 +317,20 @@ export async function approveAndSendResponse(messageId: string, userId: string, 
       : `Re: ${inboundMessage.subject}`
     : "Re: your message";
 
-  await sendViaGate({
+  // Thread the reply under the message it answers, in every mail client.
+  const parentId = normalizeMessageId(inboundMessage.externalMessageId);
+  const parent = parentId ? await db.mailMessage.findFirst({ where: { messageId: parentId } }) : null;
+  const headers = parentId
+    ? buildReplyHeaders({ messageId: parentId, rawMessageId: parent?.rawMessageId ?? inboundMessage.externalMessageId, references: parent?.references ?? [] })
+    : undefined;
+
+  const sentResult = await sendViaGate({
     kind: "REPLY",
-    to: conversation.contact.email,
+    to,
     companyId: conversation.companyId,
     approvedByUserId: userId,
     provider: emailProvider,
-    message: { to: conversation.contact.email, subject: replySubject, body },
+    message: { to, subject: replySubject, body, headers },
   });
 
   const sentAt = new Date();
@@ -338,6 +340,8 @@ export async function approveAndSendResponse(messageId: string, userId: string, 
       direction: "OUTBOUND",
       subject: replySubject,
       body,
+      // Our own Message-ID, so a reply to this reply threads back to the same conversation.
+      externalMessageId: sentResult.messageId ?? null,
       sentById: userId,
       sentAt,
     },
@@ -349,7 +353,7 @@ export async function approveAndSendResponse(messageId: string, userId: string, 
     companyId: conversation.companyId,
     leadId: conversation.leadId,
     type: "AI_RESPONSE_SENT",
-    message: `Response sent to ${conversation.contact.email}.`,
+    message: `Response sent to ${to}.`,
   });
   await audit({
     actor: "USER",
@@ -359,7 +363,7 @@ export async function approveAndSendResponse(messageId: string, userId: string, 
     entityId: outboundMessage.id,
     detail: {
       inReplyToMessageId: messageId,
-      to: conversation.contact.email,
+      to,
       edited: overrideBody !== undefined,
       emailAccountId: accountId ?? null,
     },

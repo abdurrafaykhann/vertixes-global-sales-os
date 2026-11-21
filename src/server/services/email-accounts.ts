@@ -2,6 +2,7 @@ import { db } from "@/server/db";
 import { encryptSecret, decryptSecret } from "./crypto";
 import { SmtpProvider, type SmtpConfig } from "@/server/providers/smtp-provider";
 import { ImapInboxProvider, type ImapConfig } from "@/server/providers/imap-inbox-provider";
+import type { InboxSource } from "@/server/providers/email-inbox-provider";
 
 function currentDayKey(): string {
   return new Date().toISOString().slice(0, 10);
@@ -162,8 +163,8 @@ export async function recordAccountSend(accountId: string): Promise<void> {
   await db.emailAccount.update({ where: { id: accountId }, data: { sentToday, usageDay: day } });
 }
 
-/** Every active account's real IMAP credentials, for polling all configured inboxes. */
-export async function getActiveInboxProviders(): Promise<ImapInboxProvider[]> {
+/** Every active account's real IMAP credentials, keyed by account id, for polling all configured inboxes. */
+export async function getActiveInboxSources(): Promise<InboxSource[]> {
   const accounts = await db.emailAccount.findMany({ where: { isActive: true } });
   return accounts.map((account) => {
     const config: ImapConfig = {
@@ -171,6 +172,6 @@ export async function getActiveInboxProviders(): Promise<ImapInboxProvider[]> {
       user: account.imapUser || account.smtpUser,
       password: account.imapPasswordEnc ? decryptSecret(account.imapPasswordEnc) : decryptSecret(account.smtpPasswordEnc),
     };
-    return new ImapInboxProvider(config);
+    return { accountKey: account.id, provider: new ImapInboxProvider(config) };
   });
 }

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/server/auth";
-import { checkInboxAndClassify } from "@/server/services/conversations";
+import { checkInboxAndClassify } from "@/server/services/inbox/sync";
 
 /**
  * Manually-triggered inbox check — no background job runner exists yet

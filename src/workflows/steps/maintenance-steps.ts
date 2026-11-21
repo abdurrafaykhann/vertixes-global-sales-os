@@ -3,6 +3,7 @@ import { runDueFollowUps } from "@/server/services/outreach";
 import { recoverStuckWork, type RecoverySummary } from "@/server/services/job-recovery";
 import { startBulkJobRunner } from "@/server/services/background-jobs";
 import { startResearchRunner } from "@/server/services/research-launch";
+import { runCampaignTick, type TickSummary } from "@/server/services/outreach-campaigns/runner";
 
 export type InboxPollResult =
   | { status: "ok"; processed: number; escalated: number; unmatched: number; total: number }
@@ -43,4 +44,14 @@ export async function followUpScanStep(): Promise<{
 export async function recoverStuckStep(): Promise<RecoverySummary> {
   "use step";
   return recoverStuckWork({ startJobRunner: startBulkJobRunner, startResearchRunner });
+}
+
+/**
+ * Moves every active outreach campaign forward: drafts first emails and follow-ups into the review queue
+ * and sends what is due, approved and allowed. Every send still passes SendGate, so the kill switch, a
+ * paused campaign, the sending window and the daily cap all hold.
+ */
+export async function campaignTickStep(): Promise<TickSummary> {
+  "use step";
+  return runCampaignTick();
 }

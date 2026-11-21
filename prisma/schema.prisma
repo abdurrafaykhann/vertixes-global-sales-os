@@ -939,6 +939,10 @@ model Outreach {
   approvedAt        DateTime?
   sentAt            DateTime?
   failedReason      String?
+  // Set when this first email belongs to an outreach campaign (M6).
+  campaignId        String?
+  campaign          OutreachCampaign?  @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  stepIndex         Int                @default(0)
   createdAt         DateTime           @default(now())
   updatedAt         DateTime           @updatedAt
 
@@ -950,6 +954,7 @@ model Outreach {
 
   @@index([status])
   @@index([leadId])
+  @@index([campaignId])
 }
 
 enum RelevanceLevel {
@@ -1047,22 +1052,42 @@ enum FollowUpStatus {
 // Settings' configurable day-offset sequence (default [3, 7, 14]); see
 // docs/workflows.md §Follow-up sequencing.
 model FollowUp {
-  id            String         @id @default(cuid())
+  id            String               @id @default(cuid())
   outreachId    String
-  outreach      Outreach       @relation(fields: [outreachId], references: [id], onDelete: Cascade)
+  outreach      Outreach             @relation(fields: [outreachId], references: [id], onDelete: Cascade)
   sequenceStep  Int
   dayOffset     Int
   scheduledFor  DateTime
-  status        FollowUpStatus @default(SCHEDULED)
+  status        FollowUpStatus       @default(SCHEDULED)
   subject       String?
   body          String?
   sentAt        DateTime?
   stoppedReason String?
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
+  // Campaign follow-ups (M6). reviewStatus gates sending: a REVIEW_EACH step needs APPROVED before it can go.
+  campaignId    String?
+  campaign      OutreachCampaign?    @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  stepId        String?
+  reviewStatus  FollowUpReviewStatus @default(NOT_REQUIRED)
+  draftedAt     DateTime?
+  approvedById  String?
+  approvedAt    DateTime?
+  // Claim marker so two overlapping scheduler runs can't both send the same follow-up.
+  claimedAt     DateTime?
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
 
   @@index([status, scheduledFor])
   @@index([outreachId])
+  @@index([campaignId, reviewStatus])
+  // One row per campaign step per outreach, so overlapping scheduler runs cannot duplicate a step.
+  @@unique([outreachId, stepId])
+}
+
+enum FollowUpReviewStatus {
+  NOT_REQUIRED
+  PENDING_REVIEW
+  APPROVED
+  REJECTED
 }
 
 // ---------------------------------------------------------------------
@@ -1336,4 +1361,67 @@ model AiRun {
   @@index([createdAt])
   @@index([task, createdAt])
   @@index([provider, createdAt])
+}
+
+// ---------------------------------------------------------------------
+// Outreach campaigns (M6)
+// ---------------------------------------------------------------------
+
+enum OutreachCampaignStatus {
+  DRAFT
+  ACTIVE
+  PAUSED
+  COMPLETED
+}
+
+// REVIEW_EACH: every message is reviewed by a person before it is sent.
+// PRE_APPROVED_TEMPLATE: variable-only substitution into wording a person approved once (follow-ups only).
+// There is deliberately no mode that sends unreviewed AI-written text.
+enum StepApprovalMode {
+  REVIEW_EACH
+  PRE_APPROVED_TEMPLATE
+}
+
+model OutreachCampaign {
+  id              String                 @id @default(cuid())
+  name            String
+  status          OutreachCampaignStatus @default(DRAFT)
+  // Who is in it: { leadCampaignId?, minLeadScore?, statuses?[] } — see outreach-campaigns/audience.ts.
+  audience        Json
+  // When it may send: local days/hours in an IANA time zone, plus a per-day cap.
+  timezone        String                 @default("UTC")
+  sendDays        Int[]
+  windowStartHour Int                    @default(9)
+  windowEndHour   Int                    @default(17)
+  dailyCap        Int                    @default(20)
+  launchedAt      DateTime?
+  pausedAt        DateTime?
+  pauseReason     String?
+  createdById     String?
+  createdAt       DateTime               @default(now())
+  updatedAt       DateTime               @updatedAt
+
+  steps      SequenceStep[]
+  outreaches Outreach[]
+  followUps  FollowUp[]
+
+  @@index([status])
+}
+
+model SequenceStep {
+  id                   String           @id @default(cuid())
+  campaignId           String
+  campaign             OutreachCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  stepIndex            Int
+  dayOffset            Int
+  approvalMode         StepApprovalMode @default(REVIEW_EACH)
+  subjectTemplate      String?
+  bodyTemplate         String?
+  // A template may only be used while this fingerprint matches its current wording.
+  templateApprovedHash String?
+  templateApprovedById String?
+  templateApprovedAt   DateTime?
+  createdAt            DateTime         @default(now())
+
+  @@unique([campaignId, stepIndex])
 }

@@ -53,7 +53,7 @@ export class OutreachQcRejectedError extends Error {
 // reply detection arrives with Phase 7 (Conversation Intelligence);
 // until then, a lead status that has moved this far forward is the
 // honest signal available that something already happened.
-const STOP_FOLLOWUP_STATUSES = new Set([
+export const STOP_FOLLOWUP_STATUSES = new Set([
   "REPLIED",
   "QUALIFIED_CONVERSATION",
   "MEETING",
@@ -266,13 +266,27 @@ export async function approveAndSendOutreach(id: string, userId: string) {
 
   // SendGate pre-flight BEFORE any state change: a suppressed recipient or missing
   // compliance config must not leave the draft stuck in APPROVED (audit F-05).
+  // A campaign's window and daily cap don't make an approval wrong, they only decide WHEN it may go:
+  // approving outside the window records the approval and queues the send for the scheduler.
+  // Everything else (suppression, kill switch, paused campaign, compliance) still refuses outright.
+  let queuedReason: string | null = null;
   if (outreach.contact?.email) {
-    await assertCanSend({
-      kind: "OUTREACH",
+    const req = {
+      kind: "OUTREACH" as const,
       to: outreach.contact.email,
       companyId: outreach.companyId,
       approvedByUserId: userId,
-    });
+      campaignId: outreach.campaignId,
+    };
+    if (outreach.campaignId) {
+      const decision = await evaluateGate(req);
+      if (!decision.allowed) {
+        if (decision.code === "OUTSIDE_SEND_WINDOW" || decision.code === "CAMPAIGN_CAP_REACHED") queuedReason = decision.reason;
+        else await assertCanSend(req); // refuses, with an audit entry
+      }
+    } else {
+      await assertCanSend(req);
+    }
   }
 
   await db.outreach.update({
@@ -294,6 +308,27 @@ export async function approveAndSendOutreach(id: string, userId: string) {
     detail: { companyId: outreach.companyId, subject: outreach.subject },
   });
 
+  if (queuedReason) {
+    await logActivity({
+      companyId: outreach.companyId,
+      leadId: outreach.leadId,
+      type: "NOTE",
+      message: `Outreach to ${outreach.company.name} approved and queued: ${queuedReason}`,
+    });
+    return db.outreach.findUniqueOrThrow({ where: { id } });
+  }
+
+  return deliverApprovedOutreach(outreach, userId);
+}
+
+type DeliverableOutreach = Prisma.OutreachGetPayload<{ include: { contact: true; company: true; lead: true } }>;
+
+/**
+ * Sends an APPROVED outreach: straight after approval, or, for a campaign email that was approved outside
+ * its sending window, later from the scheduler (sendQueuedCampaignOutreach). The gate is re-checked here.
+ */
+async function deliverApprovedOutreach(outreach: DeliverableOutreach, userId: string) {
+  const id = outreach.id;
   if (!outreach.contact?.email) {
     throw new Error("Approved, but there is no contact email on file — add one before it can be sent.");
   }
@@ -321,6 +356,7 @@ export async function approveAndSendOutreach(id: string, userId: string) {
       to: outreach.contact.email,
       companyId: outreach.companyId,
       approvedByUserId: userId,
+      campaignId: outreach.campaignId,
       provider: emailProvider,
       message: { to: outreach.contact.email, subject: outreach.subject, body: outreach.body },
     });
@@ -364,9 +400,19 @@ export async function approveAndSendOutreach(id: string, userId: string) {
     await db.lead.update({ where: { id: outreach.leadId }, data: { status: "OUTREACH" } });
   }
 
-  await scheduleFollowUps(updated.id, sentAt);
+  // Campaign mail follows the campaign's own sequence (scheduled by the campaign runner), not the global Day 3/7/14.
+  if (!updated.campaignId) await scheduleFollowUps(updated.id, sentAt);
 
   return updated;
+}
+
+/** Sends a campaign email that was approved earlier and queued because the window or cap was closed. */
+export async function sendQueuedCampaignOutreach(id: string) {
+  const outreach = await db.outreach.findUnique({ where: { id }, include: { contact: true, company: true, lead: true } });
+  if (!outreach || outreach.status !== "APPROVED" || !outreach.approvedById || !outreach.campaignId) {
+    throw new Error("This is not an approved, queued campaign email.");
+  }
+  return deliverApprovedOutreach(outreach, outreach.approvedById);
 }
 
 export function listOutreach() {
@@ -408,7 +454,7 @@ export async function stopFollowUp(id: string, reason: string) {
   return followUp;
 }
 
-async function generateFollowUpDraft(
+export async function generateFollowUpDraft(
   outreach: { subject: string; body: string; companyId: string; company: { name: string } },
   sequenceStep: number,
   dayOffset: number,
@@ -470,7 +516,8 @@ async function generateFollowUpDraft(
  */
 export async function runDueFollowUps() {
   const due = await db.followUp.findMany({
-    where: { status: "SCHEDULED", scheduledFor: { lte: new Date() } },
+    // Campaign follow-ups are reviewed and sent by the campaign runner under their own rules.
+    where: { status: "SCHEDULED", scheduledFor: { lte: new Date() }, campaignId: null },
     include: { outreach: { include: { lead: true, company: true, contact: true } } },
     orderBy: { scheduledFor: "asc" },
   });

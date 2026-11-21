@@ -14,6 +14,7 @@ Discover → Research → Score → Draft → Human approval → Send → Classi
 - **Research:** a 3-stage, checkpointed pipeline: real website audit, business research, problem discovery with linked evidence, solution matching, sales intelligence. Unknowns are reported as unknown, not guessed.
 - **Scoring:** a deterministic, explainable opportunity score with a stored weights snapshot.
 - **Outreach:** strategist → three variants → quality check → **a person approves every initial email**. Banned-phrase and placeholder gates run at approval time.
+- **Outreach campaigns:** an audience (with a preview that says who is left out and why), a sequence of steps, sending days/hours in the campaign's time zone, a daily cap, pause/resume, and a global **kill switch**. The first email is always reviewed per message. Follow-ups are either drafted ahead into a **review queue** (sent only after a person approves that exact text) or **pre-approved wording** (variable-only substitution of `{{firstName}}`/`{{companyName}}` from real data, approved once; editing the wording voids the approval). There is no mode that sends unreviewed AI-written text.
 - **Replies:** IMAP inbox polling, a 12-intent classifier, drafted responses, deterministic escalation for pricing/legal topics, and unsubscribe enforcement at the send layer.
 - **CRM:** table + drag-and-drop Kanban, activity timeline, Cal.com meeting sync, agent/case-study inventory, analytics.
 
@@ -74,7 +75,7 @@ Long-running work (bulk lead jobs, company research, the scheduled heartbeat) ru
 
 - **Bulk jobs** (`background-job-tick.ts`): one lease-protected tick per step. A lease means two workers can never process the same lead, a worker that dies releases its work when the lease expires, and a cancelled job can't be overwritten by a tick already in flight.
 - **Research** (`research.ts`): three checkpointed stages; the next stage is always derived from what is already saved, so it is idempotent and resumable.
-- **Heartbeat:** one Vercel Schedule (`vercel.json`, every 15 minutes, the Hobby minimum) calls `/api/internal/maintenance`, which starts a workflow that (1) restarts jobs and research runs that have gone quiet, (2) polls the inbox, and (3) runs the follow-up scan. The route refuses every request unless `CRON_SECRET` is set. Follow-ups still only send if `FOLLOWUP_AUTOSEND_ENABLED=true`.
+- **Heartbeat:** one Vercel Schedule (`vercel.json`, every 15 minutes, the Hobby minimum) calls `/api/internal/maintenance`, which starts a workflow that (1) restarts jobs and research runs that have gone quiet, (2) polls the inbox, (3) runs the legacy follow-up scan, and (4) advances every active outreach campaign (drafting, scheduling, sending what is due, approved and allowed). The route refuses every request unless `CRON_SECRET` is set. Follow-ups still only send if `FOLLOWUP_AUTOSEND_ENABLED=true`.
 - **Why a recovery sweep exists:** in local development a killed server does not resume in-flight workflow runs (verified: a job killed at 255/300 stayed frozen). The sweep restarts it and it completes with no duplicate results. Whether Vercel's managed runtime recovers on its own is not verified, and the design doesn't depend on it.
 
 ## Deployment
@@ -93,7 +94,7 @@ Shared building blocks live in `src/components/ui` (Button, Badge, Card, Input/S
 
 ## Email compliance
 
-Outreach and follow-up emails are sent only through `SendGate` (`src/server/services/send-gate.ts`), which blocks a message unless **all** of these hold: the address is valid; it is not on the do-not-contact list (address or domain); nobody at the company has unsubscribed; a person approved it (follow-ups also need `FOLLOWUP_AUTOSEND_ENABLED=true` to go unreviewed); and your sender identity and postal address are configured.
+Outreach and follow-up emails are sent only through `SendGate` (`src/server/services/send-gate.ts`), which blocks a message unless **all** of these hold: the address is valid; it is not on the do-not-contact list (address or domain); nobody at the company has unsubscribed; a person approved it (non-campaign follow-ups also need `FOLLOWUP_AUTOSEND_ENABLED=true` to go unreviewed); and your sender identity and postal address are configured. For campaign mail it also enforces: the global kill switch is off, the campaign is active, it is inside the campaign's sending window, and the campaign's daily cap isn't used up.
 
 Set `COMPLIANCE_SENDER_NAME` and `COMPLIANCE_POSTAL_ADDRESS` (see `.env.example`). Every outreach email then carries that identity, the address, an unsubscribe link, and RFC 8058 one-click `List-Unsubscribe` headers. Until both are set, outreach is **blocked, not sent with placeholders**. Set `APP_URL` to your public URL so the unsubscribe links work from a recipient's inbox. Unsubscribe links are signed with `AUTH_SECRET`; opening one only shows a confirmation, and the recipient must confirm. Inbound replies classified as unsubscribe also add a suppression entry (removable if the classifier was wrong).
 

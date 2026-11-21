@@ -22,6 +22,11 @@ export function Brand() {
 /** The navigation list, shared by the desktop sidebar and the mobile drawer. */
 export function NavList({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
+  // The most specific match wins, so /outreach/campaigns highlights "Outreach campaigns", not also "Outreach".
+  const activeHref = navSections
+    .flatMap((s) => s.items.map((i) => i.href))
+    .filter((h) => pathname === h || pathname?.startsWith(h + "/"))
+    .sort((a, b) => b.length - a.length)[0];
 
   return (
     <nav aria-label="Main" className="flex flex-col gap-5 px-3 pb-6">
@@ -33,7 +38,7 @@ export function NavList({ onNavigate }: { onNavigate?: () => void }) {
             </div>
           )}
           {section.items.map((item) => {
-            const active = pathname === item.href || pathname?.startsWith(item.href + "/");
+            const active = item.href === activeHref;
             const Icon = item.icon;
             return (
               <Link

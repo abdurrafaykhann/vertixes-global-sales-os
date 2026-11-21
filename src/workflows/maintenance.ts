@@ -1,4 +1,4 @@
-import { followUpScanStep, pollInboxStep, recoverStuckStep } from "./steps/maintenance-steps";
+import { campaignTickStep, followUpScanStep, pollInboxStep, recoverStuckStep } from "./steps/maintenance-steps";
 
 /**
  * The scheduled heartbeat (one Vercel Schedule, every 15 minutes). Three independent steps, each
@@ -30,5 +30,12 @@ export async function maintenanceWorkflow() {
     errors.push(`followups: ${err instanceof Error ? err.message : String(err)}`);
   }
 
-  return { recovery, inbox, followUps, errors };
+  let campaigns = null;
+  try {
+    campaigns = await campaignTickStep();
+  } catch (err) {
+    errors.push(`campaigns: ${err instanceof Error ? err.message : String(err)}`);
+  }
+
+  return { recovery, inbox, followUps, campaigns, errors };
 }

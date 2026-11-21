@@ -12,6 +12,8 @@ import {
 } from "./compliance";
 import { isFollowUpAutoSendEnabled } from "./safety-switches";
 import { checkSuppressed, type SuppressionMatch } from "./suppression";
+import { loadCampaignFacts } from "./outreach-campaigns/gate-facts";
+import { isKillSwitchOn } from "./outreach-campaigns/kill-switch";
 
 /**
  * SendGate — the single choke point every outbound email passes through (audit F-01,
@@ -28,6 +30,12 @@ import { checkSuppressed, type SuppressionMatch } from "./suppression";
  *                                     a human approval or the explicit auto-send switch
  *   5. COMPLIANCE_NOT_CONFIGURED      OUTREACH/FOLLOWUP need a sender identity + postal address
  *                                     (a REPLY to someone who wrote to us carries no footer)
+ *   6-8. Campaign rules (only for mail sent as part of an outreach campaign):
+ *        CAMPAIGN_NOT_ACTIVE          the campaign is a draft, paused or completed
+ *        OUTSIDE_SEND_WINDOW          not within the campaign's local sending days/hours
+ *        CAMPAIGN_CAP_REACHED         the campaign's daily send cap is used up
+ *   The global KILL_SWITCH is checked right after recipient validity: while it is on, no OUTREACH or
+ *   FOLLOWUP leaves the system, whatever the campaign says. A REPLY to someone who wrote to us is unaffected.
  */
 
 export type SendKind = "OUTREACH" | "REPLY" | "FOLLOWUP";
@@ -37,7 +45,19 @@ export type BlockCode =
   | "SUPPRESSED"
   | "COMPANY_UNSUBSCRIBED"
   | "NOT_APPROVED"
-  | "COMPLIANCE_NOT_CONFIGURED";
+  | "COMPLIANCE_NOT_CONFIGURED"
+  | "KILL_SWITCH"
+  | "CAMPAIGN_NOT_ACTIVE"
+  | "OUTSIDE_SEND_WINDOW"
+  | "CAMPAIGN_CAP_REACHED";
+
+/** What the campaign allows right now; present only when the message is part of a campaign. */
+export interface CampaignFacts {
+  status: "DRAFT" | "ACTIVE" | "PAUSED" | "COMPLETED";
+  withinWindow: boolean;
+  /** Sends still available under the campaign's daily cap. */
+  capRemaining: number;
+}
 
 export interface GateFacts {
   kind: SendKind;
@@ -49,6 +69,9 @@ export interface GateFacts {
   /** FOLLOWUP_AUTOSEND_ENABLED === "true". */
   followUpAutoSendEnabled: boolean;
   complianceConfigured: boolean;
+  /** The global outbound kill switch is on. Absent = off. */
+  killSwitch?: boolean;
+  campaign?: CampaignFacts | null;
 }
 
 export type GateDecision = { allowed: true } | { allowed: false; code: BlockCode; reason: string };
@@ -57,6 +80,13 @@ export type GateDecision = { allowed: true } | { allowed: false; code: BlockCode
 export function decideSend(f: GateFacts): GateDecision {
   if (!f.recipientValid) {
     return { allowed: false, code: "INVALID_RECIPIENT", reason: "The recipient is not a valid email address." };
+  }
+  if (f.killSwitch && f.kind !== "REPLY") {
+    return {
+      allowed: false,
+      code: "KILL_SWITCH",
+      reason: "Blocked: the outbound kill switch is on. No outreach or follow-ups are sent until it is turned off.",
+    };
   }
   if (f.suppression) {
     return {
@@ -94,6 +124,29 @@ export function decideSend(f: GateFacts): GateDecision {
         "Blocked: set COMPLIANCE_SENDER_NAME and COMPLIANCE_POSTAL_ADDRESS so every outreach email carries your sender identity, postal address and an unsubscribe link.",
     };
   }
+  if (f.campaign && f.kind !== "REPLY") {
+    if (f.campaign.status !== "ACTIVE") {
+      return {
+        allowed: false,
+        code: "CAMPAIGN_NOT_ACTIVE",
+        reason: `Blocked: this campaign is ${f.campaign.status.toLowerCase()}, not active.`,
+      };
+    }
+    if (!f.campaign.withinWindow) {
+      return {
+        allowed: false,
+        code: "OUTSIDE_SEND_WINDOW",
+        reason: "Blocked: it is outside this campaign's sending days and hours. It will be sent when the window opens.",
+      };
+    }
+    if (f.campaign.capRemaining <= 0) {
+      return {
+        allowed: false,
+        code: "CAMPAIGN_CAP_REACHED",
+        reason: "Blocked: this campaign's daily send cap is reached. It will be sent after the cap resets.",
+      };
+    }
+  }
   return { allowed: true };
 }
 
@@ -114,6 +167,10 @@ export interface GateRequest {
   companyId?: string | null;
   /** The signed-in user who approved this exact message, if any. */
   approvedByUserId?: string | null;
+  /** Set when the message is part of an outreach campaign; its status, window and cap are then enforced. */
+  campaignId?: string | null;
+  /** The moment to evaluate campaign windows and caps at. Defaults to now; tests and the scheduler pass it. */
+  now?: Date;
 }
 
 async function companyHasUnsubscribed(companyId: string | null | undefined): Promise<boolean> {
@@ -133,6 +190,8 @@ export async function evaluateGate(req: GateRequest): Promise<GateDecision> {
     ? await Promise.all([checkSuppressed(to), companyHasUnsubscribed(req.companyId)])
     : [null, false];
 
+  const [killSwitch, campaign] = await Promise.all([isKillSwitchOn(), loadCampaignFacts(req.campaignId, req.now)]);
+
   return decideSend({
     kind: req.kind,
     recipientValid,
@@ -141,6 +200,8 @@ export async function evaluateGate(req: GateRequest): Promise<GateDecision> {
     hasHumanApproval: Boolean(req.approvedByUserId),
     followUpAutoSendEnabled: isFollowUpAutoSendEnabled(),
     complianceConfigured: isComplianceConfigured(getComplianceConfig()),
+    killSwitch,
+    campaign,
   });
 }
 
@@ -154,7 +215,7 @@ export async function assertCanSend(req: GateRequest): Promise<void> {
     action: "send.blocked",
     entityType: "Send",
     entityId: `${req.kind}:${normalizeEmail(req.to) ?? "invalid"}`,
-    detail: { kind: req.kind, code: decision.code, companyId: req.companyId ?? null },
+    detail: { kind: req.kind, code: decision.code, companyId: req.companyId ?? null, campaignId: req.campaignId ?? null },
   });
   throw new SendBlockedError(decision.code, decision.reason);
 }

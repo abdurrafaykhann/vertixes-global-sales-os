@@ -8,6 +8,7 @@ import {
   LayoutDashboard,
   LayoutTemplate,
   ListChecks,
+  ListOrdered,
   Megaphone,
   MessagesSquare,
   Microscope,
@@ -54,6 +55,7 @@ export const navSections: NavSection[] = [
     label: "Sales",
     items: [
       { label: "Outreach", href: "/outreach", icon: Send },
+      { label: "Outreach campaigns", href: "/outreach/campaigns", icon: ListOrdered },
       { label: "Conversations", href: "/conversations", icon: MessagesSquare },
       { label: "Follow-ups", href: "/followups", icon: Repeat },
       { label: "Meetings", href: "/meetings", icon: CalendarDays },

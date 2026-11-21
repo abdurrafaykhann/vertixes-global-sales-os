@@ -8,6 +8,10 @@ import {
   CheckSquare,
   FileBarChart,
   HeartPulse,
+  ScrollText,
+  ShieldBan,
+  ShieldCheck,
+  UserCog,
   KanbanSquare,
   LayoutDashboard,
   LayoutTemplate,
@@ -63,6 +67,7 @@ export const navSections: NavSection[] = [
       { label: "Inbox", href: "/inbox", icon: Inbox },
       { label: "Conversations", href: "/conversations", icon: MessagesSquare },
       { label: "Follow-ups", href: "/followups", icon: Repeat },
+      { label: "Do-not-contact", href: "/suppression", icon: ShieldBan },
       { label: "Tasks", href: "/tasks", icon: CheckSquare },
       { label: "Meetings", href: "/meetings", icon: CalendarDays },
       { label: "Pipeline", href: "/pipeline", icon: KanbanSquare },
@@ -93,3 +98,13 @@ export const navSections: NavSection[] = [
     ],
   },
 ];
+
+/** Only shown to administrators. The pages and APIs behind them refuse everyone else regardless. */
+export const adminNavSection: NavSection = {
+  label: "Administration",
+  items: [
+    { label: "Users", href: "/admin/users", icon: UserCog },
+    { label: "Audit log", href: "/admin/audit", icon: ScrollText },
+    { label: "Data requests", href: "/admin/data", icon: ShieldCheck },
+  ],
+};

@@ -54,6 +54,18 @@ describeDb("SendGate + suppression against real Postgres", () => {
     expect(decision).toMatchObject({ allowed: false, code: "SUPPRESSED" });
   });
 
+  it("never lets mail through to a company flagged as demo data, but sends to the same address at a real company", async () => {
+    const demo = await db.company.create({ data: { name: "Demo Co", domain: "demo.example", isDemo: true } });
+    const real = await db.company.create({ data: { name: "Real Co", domain: "real.example" } });
+    for (const kind of ["OUTREACH", "REPLY", "FOLLOWUP"] as const) {
+      expect(await evaluateGate({ kind, to: "someone@demo.example", companyId: demo.id, approvedByUserId: userId })).toMatchObject({ allowed: false, code: "DEMO_RECORD" });
+    }
+    expect((await evaluateGate({ kind: "OUTREACH", to: "someone@real.example", companyId: real.id, approvedByUserId: userId })).allowed).toBe(true);
+    const { provider, sent } = fakeProvider();
+    await expect(sendViaGate({ kind: "OUTREACH", to: "someone@demo.example", companyId: demo.id, approvedByUserId: userId, provider, message: { to: "someone@demo.example", subject: "s", body: "b" } })).rejects.toMatchObject({ code: "DEMO_RECORD" });
+    expect(sent).toHaveLength(0);
+  });
+
   it("a domain suppression covers subdomains but not look-alike domains", async () => {
     await addSuppression({ domain: "blocked.example", reason: "MANUAL", source: "test" });
     expect(await evaluateGate(outreach("a@blocked.example"))).toMatchObject({ allowed: false, code: "SUPPRESSED" });

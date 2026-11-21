@@ -116,3 +116,71 @@ describe("SendGate decision table", () => {
     });
   });
 });
+
+describe("demo records are never emailed", () => {
+  it.each<SendKind>(["OUTREACH", "REPLY", "FOLLOWUP"])("blocks %s to a demo company even when approved, compliant and unsuppressed", (kind) => {
+    expect(blockedCode(ok(kind, { demoRecord: true }))).toBe("DEMO_RECORD");
+  });
+  it("a non-demo (or unspecified) company is unaffected", () => {
+    expect(decideSend(ok("OUTREACH", { demoRecord: false })).allowed).toBe(true);
+    expect(decideSend(ok("OUTREACH")).allowed).toBe(true);
+  });
+  it("an invalid recipient is still reported as invalid first", () => {
+    expect(blockedCode(ok("OUTREACH", { recipientValid: false, demoRecord: true }))).toBe("INVALID_RECIPIENT");
+  });
+});
+
+// The demo-record rule (and the company-unsubscribe rule) can only protect a send whose caller says which
+// company it is for. This fails if a new caller of the gate leaves `companyId` out.
+describe("every caller of the gate says which company the mail is for", () => {
+  const root = path.join(process.cwd(), "src");
+  const files: string[] = [];
+  const walk = (dir: string) => {
+    for (const n of fs.readdirSync(dir)) {
+      const p = path.join(dir, n);
+      if (fs.statSync(p).isDirectory()) walk(p);
+      else if (/\.tsx?$/.test(n) && !/\.test\.tsx?$/.test(n) && n !== "send-gate.ts") files.push(p);
+    }
+  };
+  walk(root);
+
+  it("each call to sendViaGate, evaluateGate or assertCanSend passes companyId (directly or via a request object that does)", () => {
+    const offenders: string[] = [];
+    let checked = 0;
+    for (const f of files) {
+      const src = fs.readFileSync(f, "utf8");
+      for (const m of src.matchAll(/\b(sendViaGate|evaluateGate|assertCanSend)\(\s*(\{|[a-zA-Z_]+\s*\))/g)) {
+        if (m[2] !== "{") continue; // a request object built elsewhere; its construction is checked below
+        checked++;
+        const window = src.slice(m.index!, m.index! + 500);
+        if (!/companyId/.test(window)) offenders.push(`${path.relative(root, f)}: ${m[1]}(`);
+      }
+      // A request object assigned to `req` before the call must also carry companyId.
+      for (const m of src.matchAll(/const req = \{([\s\S]{0,400}?)\};/g)) {
+        if (/kind:\s*"(OUTREACH|FOLLOWUP|REPLY)"/.test(m[1]) && !/companyId/.test(m[1])) offenders.push(`${path.relative(root, f)}: request object`);
+      }
+    }
+    expect(checked).toBeGreaterThanOrEqual(3); // the scan really found the call sites
+    expect(offenders).toEqual([]);
+  });
+});
+
+describe("nothing but the gate can send mail", () => {
+  it("no file outside send-gate.ts and the provider implementations calls a mail provider's send()", () => {
+    const root = path.join(process.cwd(), "src");
+    const offenders: string[] = [];
+    const walk = (dir: string) => {
+      for (const n of fs.readdirSync(dir)) {
+        const p = path.join(dir, n);
+        if (fs.statSync(p).isDirectory()) {
+          if (p.includes(`${path.sep}providers`)) continue;
+          walk(p);
+        } else if (/\.tsx?$/.test(n) && !/\.test\.tsx?$/.test(n) && n !== "send-gate.ts" && !p.includes(`${path.sep}test${path.sep}`)) {
+          if (/\.send\(/.test(fs.readFileSync(p, "utf8"))) offenders.push(path.relative(root, p));
+        }
+      }
+    };
+    walk(root);
+    expect(offenders).toEqual([]);
+  });
+});

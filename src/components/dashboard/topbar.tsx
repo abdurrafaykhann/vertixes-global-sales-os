@@ -15,7 +15,7 @@ function currentTheme(): Theme {
   return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
-export function Topbar({ userName }: { userName: string }) {
+export function Topbar({ userName, isAdmin = false }: { userName: string; isAdmin?: boolean }) {
   const [theme, setTheme] = useState<Theme>("light");
   const [navOpen, setNavOpen] = useState(false);
 
@@ -102,7 +102,7 @@ export function Topbar({ userName }: { userName: string }) {
                 <X className="h-4 w-4" aria-hidden />
               </Button>
             </div>
-            <NavList onNavigate={() => setNavOpen(false)} />
+            <NavList isAdmin={isAdmin} onNavigate={() => setNavOpen(false)} />
           </div>
         </div>
       )}

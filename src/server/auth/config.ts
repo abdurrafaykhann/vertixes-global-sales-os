@@ -2,6 +2,7 @@ import Credentials from "next-auth/providers/credentials";
 import type { NextAuthConfig } from "next-auth";
 import bcrypt from "bcryptjs";
 import { db } from "@/server/db";
+import { checkSession } from "./session-check";
 import {
   countRecentLoginFailures,
   isLockedOut,
@@ -42,21 +43,37 @@ export const authConfig: NextAuthConfig = {
         // exist — so response time doesn't reveal which emails have accounts.
         const hash = user?.passwordHash ?? (await getDummyHash());
         const valid = await bcrypt.compare(password, hash);
-        if (!user || !valid) {
+        // A deactivated account can never sign in, and the same generic failure is recorded so it is
+        // indistinguishable from a wrong password.
+        if (!user || !valid || user.disabledAt) {
           await recordLoginFailure(email);
           return null;
         }
 
         await recordLoginSuccess(user.id, email);
-        return { id: user.id, email: user.email, name: user.name };
+        return { id: user.id, email: user.email, name: user.name, role: user.role, sv: user.sessionVersion };
       },
     }),
   ],
   callbacks: {
-    session: async ({ session, token }) => {
-      if (session.user && token.sub) {
-        session.user.id = token.sub;
+    jwt: async ({ token, user }) => {
+      if (user) {
+        token.role = user.role;
+        token.sv = user.sv;
       }
+      return token;
+    },
+    // Runs on every session read: the user must still exist, be active and match the token's session
+    // version, and their role comes from the database, not the token. Otherwise there is no session at all,
+    // so every `session?.user` check in pages and routes fails closed.
+    session: async ({ session, token }) => {
+      const user = token.sub ? await db.user.findUnique({ where: { id: token.sub }, select: { role: true, disabledAt: true, sessionVersion: true } }) : null;
+      const verdict = checkSession(typeof token.sv === "number" ? token.sv : undefined, user);
+      // `user: undefined` must be explicit: server-side auth() merges the token's own user underneath whatever
+      // this returns, so merely omitting `user` would leave a revoked session signed in.
+      if (!verdict.ok || !token.sub) return { user: undefined, expires: session.expires } as unknown as typeof session;
+      session.user.id = token.sub;
+      session.user.role = verdict.role;
       return session;
     },
   },

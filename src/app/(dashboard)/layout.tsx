@@ -15,9 +15,14 @@ export default async function DashboardLayout({
   return (
     <Providers>
       <div className="flex h-screen w-full">
-        <Sidebar />
+        <Sidebar isAdmin={session.user.role === "ADMIN"} />
         <div className="flex flex-1 flex-col min-w-0">
-          <Topbar userName={session.user.name ?? session.user.email ?? "Admin"} />
+          <Topbar userName={session.user.name ?? session.user.email ?? "Admin"} isAdmin={session.user.role === "ADMIN"} />
+          {session.user.role === "VIEWER" && (
+            <p role="status" className="border-b border-border bg-surface px-6 py-2 text-[13px] text-muted">
+              You have a read-only account: you can look at everything but can&apos;t make changes.
+            </p>
+          )}
           <main className="flex-1 overflow-y-auto">{children}</main>
         </div>
       </div>

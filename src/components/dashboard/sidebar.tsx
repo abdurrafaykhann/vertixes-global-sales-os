@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/cn";
-import { navSections } from "./nav-config";
+import { adminNavSection, navSections as baseSections } from "./nav-config";
 
 export function Brand() {
   return (
@@ -20,8 +20,9 @@ export function Brand() {
 }
 
 /** The navigation list, shared by the desktop sidebar and the mobile drawer. */
-export function NavList({ onNavigate }: { onNavigate?: () => void }) {
+export function NavList({ onNavigate, isAdmin = false }: { onNavigate?: () => void; isAdmin?: boolean }) {
   const pathname = usePathname();
+  const navSections = isAdmin ? [...baseSections, adminNavSection] : baseSections;
   // The most specific match wins, so /outreach/campaigns highlights "Outreach campaigns", not also "Outreach".
   const activeHref = navSections
     .flatMap((s) => s.items.map((i) => i.href))
@@ -64,13 +65,13 @@ export function NavList({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
-export function Sidebar() {
+export function Sidebar({ isAdmin = false }: { isAdmin?: boolean }) {
   return (
     <aside className="hidden h-full w-60 shrink-0 overflow-y-auto border-r border-border bg-surface md:block">
       <div className="px-3 py-5">
         <Brand />
       </div>
-      <NavList />
+      <NavList isAdmin={isAdmin} />
     </aside>
   );
 }

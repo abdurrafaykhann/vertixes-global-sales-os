@@ -23,6 +23,9 @@ import { isKillSwitchOn } from "./outreach-campaigns/kill-switch";
  *
  * Rules, in the order they are evaluated:
  *   1. INVALID_RECIPIENT              the address is not a syntactically valid email
+ *      DEMO_RECORD                   the company is seeded demo data: it is NEVER emailed, for any kind of mail,
+ *                                     even if a person approved the message (demo contacts must not be able to
+ *                                     reach a real inbox by accident)
  *   2. SUPPRESSED                     the address or its domain is on the do-not-contact list
  *   3. COMPANY_UNSUBSCRIBED           someone at this company already opted out
  *   4. NOT_APPROVED                   every OUTREACH, REPLY and FOLLOWUP needs a person's approval of THAT
@@ -43,6 +46,7 @@ export type SendKind = "OUTREACH" | "REPLY" | "FOLLOWUP";
 
 export type BlockCode =
   | "INVALID_RECIPIENT"
+  | "DEMO_RECORD"
   | "SUPPRESSED"
   | "COMPANY_UNSUBSCRIBED"
   | "NOT_APPROVED"
@@ -68,6 +72,8 @@ export interface GateFacts {
   /** A signed-in human explicitly approved THIS message. */
   hasHumanApproval: boolean;
   complianceConfigured: boolean;
+  /** The message is addressed to a company flagged as demo data. Absent = not demo. */
+  demoRecord?: boolean;
   /** The global outbound kill switch is on. Absent = off. */
   killSwitch?: boolean;
   campaign?: CampaignFacts | null;
@@ -79,6 +85,9 @@ export type GateDecision = { allowed: true } | { allowed: false; code: BlockCode
 export function decideSend(f: GateFacts): GateDecision {
   if (!f.recipientValid) {
     return { allowed: false, code: "INVALID_RECIPIENT", reason: "The recipient is not a valid email address." };
+  }
+  if (f.demoRecord) {
+    return { allowed: false, code: "DEMO_RECORD", reason: "Blocked: this is demo data, which is never emailed. Use a real lead to send." };
   }
   if (f.killSwitch && f.kind !== "REPLY") {
     return {
@@ -169,6 +178,12 @@ export interface GateRequest {
   defaultWindow?: boolean;
 }
 
+async function companyIsDemo(companyId: string | null | undefined): Promise<boolean> {
+  if (!companyId) return false;
+  const c = await db.company.findUnique({ where: { id: companyId }, select: { isDemo: true } });
+  return c?.isDemo === true;
+}
+
 async function companyHasUnsubscribed(companyId: string | null | undefined): Promise<boolean> {
   if (!companyId) return false;
   const hit = await db.message.findFirst({
@@ -186,6 +201,7 @@ export async function evaluateGate(req: GateRequest): Promise<GateDecision> {
     ? await Promise.all([checkSuppressed(to), companyHasUnsubscribed(req.companyId)])
     : [null, false];
 
+  const demoRecord = await companyIsDemo(req.companyId);
   const [killSwitch, campaign] = await Promise.all([isKillSwitchOn(), req.campaignId ? loadCampaignFacts(req.campaignId, req.now) : req.defaultWindow ? loadDefaultWindowFacts(req.now) : Promise.resolve(null)]);
 
   return decideSend({
@@ -193,6 +209,7 @@ export async function evaluateGate(req: GateRequest): Promise<GateDecision> {
     recipientValid,
     suppression,
     companyUnsubscribed,
+    demoRecord,
     hasHumanApproval: Boolean(req.approvedByUserId),
     complianceConfigured: isComplianceConfigured(getComplianceConfig()),
     killSwitch,

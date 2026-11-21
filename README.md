@@ -87,7 +87,9 @@ Vercel (auto-deploy from the production branch) + a hosted Postgres such as Neon
 
 ## What works today
 
-Verified by automated checks (typecheck, lint, 131 unit tests, production build) and by manual runs against a local database: login and throttling, the audit writer, the SSRF-safe fetcher, SendGate with a capturing mail provider (blocks, footer, headers, unsubscribe loop), provenance recording, AI run recording, and the lead page. The research, outreach and reply pipelines were verified live in earlier development sessions but are **not yet covered by end-to-end automated tests**; the research grounding check is unit-tested but has not yet been exercised by a live AI research run.
+Verified by the automated checks on every change: typecheck, lint, **669 tests** (unit tests plus integration tests that run against a real, freshly migrated Postgres: the job engine, SendGate, inbox sync, reply intelligence, campaigns, CRM and merge, reports, integration health, key rotation, user administration and erasure) and a production build. Several safety properties are also checked by *mutation*: the code is deliberately broken and the test is confirmed to fail. Roles, session revocation, the reports page and CSV, the integrations page and the admin pages were additionally exercised over real HTTP against a running server with temporary users, which found two real bugs that the unit tests had not (a revoked session still being accepted, and the sign-in endpoints breaking behind the new proxy), both now fixed and guarded by tests.
+
+Not verified: the later migrations have not been applied to a production database and this version has not been deployed (see `docs/DEPLOYMENT.md`); inbox handling has not been run against a large real mailbox; the reply classifier is measured only against a small developer-written golden set (see `docs/INTEGRITY.md`).
 
 ## Reports
 
@@ -111,6 +113,16 @@ What a check does, and doesn't: the database gets `SELECT 1`; a mailbox gets a r
 
 Not built: credentials for AI providers and other third-party services still come from environment variables (not the database), and webhook signing-secret management and routing edits are not part of this step.
 
+## Roles, sessions and administration
+
+Three roles: **Administrator** (everything, including people, secrets and settings), **Member** (day-to-day work: leads, outreach, approvals, the kill switch) and **Viewer** (read-only). The rules live in one pure, tested file (`src/server/rbac/policy.ts`) with a full role-by-method-by-path matrix test, and are applied in two layers: a request proxy (`src/proxy.ts`) in front of every API route and the admin pages, and an authoritative check on every `auth()` call. A test fails if an API route neither authenticates nor is on the short, explicit public-by-design list (webhooks, unsubscribe and similar, which protect themselves with signatures or signed tokens).
+
+**Sessions are validated against the database on every read**: the user must still exist, be active, and match their `sessionVersion`, and the role comes from the database, never the token. Changing someone's role, deactivating them or resetting their password bumps that version, so their open sessions end immediately, not when the token expires. Users are deactivated rather than deleted so their history (audit, notes) stays intact. You can't change your own role or deactivate yourself, and the last active administrator can't be demoted or deactivated (tested, including two simultaneous attempts). A deactivated account can't sign in and the failure looks the same as a wrong password. One-time effect of upgrading: sessions issued before roles existed carry no role and are asked to sign in again.
+
+Administrators get **Users** (add people, set roles, reset passwords, deactivate), the **Audit log** (filter by action, record type and date, paged; entries hold ids and counts, never passwords or message bodies) and **Data requests**: export everything held about a company as a file, or erase it. Erasure removes the company, its contacts, leads, notes, tasks, deals, research, outreach, conversations, stored inbox mail and threads, meetings, provenance and merge records, but **keeps a do-not-contact entry for every contact address** and the audit entries, which hold only ids and counts. A test seeds personal data across every kind of table and then scans every text, JSON and array column of the whole database to prove nothing is left except those deliberate records. Erasure can't reach backups or mail already delivered, and can't be undone.
+
+Not built: self-service password change, invitations by email (an administrator sets the first password), and automatic data-retention purges.
+
 ## Design system
 
 All colour comes from semantic tokens in `src/app/globals.css` (`background`, `surface`, `surface-raised`, `border`, `border-strong`, `foreground`, `muted`, `accent`, `success`, `warning`, `danger`, `info`), defined once each for light and dark and resolved in three states: system preference, explicit light, explicit dark. Components use the tokens through Tailwind classes and never a colour literal, so a theme change is a token change. Text and control pairs were checked against WCAG AA (4.5:1 for text, 3:1 for controls) on every surface.
@@ -119,7 +131,7 @@ Shared building blocks live in `src/components/ui` (Button, Badge, Card, Input/S
 
 ## Email compliance
 
-Outreach and follow-up emails are sent only through `SendGate` (`src/server/services/send-gate.ts`), which blocks a message unless **all** of these hold: the address is valid; it is not on the do-not-contact list (address or domain); nobody at the company has unsubscribed; a person approved THAT message or the wording it is filled into (for every kind of mail, with no switch or setting that relaxes this: the gate is tested against every combination of its other inputs); and your sender identity and postal address are configured. For campaign mail it also enforces: the global kill switch is off, the campaign is active, it is inside the campaign's sending window, and the campaign's daily cap isn't used up.
+Outreach and follow-up emails are sent only through `SendGate` (`src/server/services/send-gate.ts`), which blocks a message unless **all** of these hold: the address is valid; the company is not seeded demo data (which is never emailed, even when approved); it is not on the do-not-contact list (address or domain, managed under **Do-not-contact**: anyone can add, only an administrator can remove); nobody at the company has unsubscribed; a person approved THAT message or the wording it is filled into (for every kind of mail, with no switch or setting that relaxes this: the gate is tested against every combination of its other inputs); and your sender identity and postal address are configured. For campaign mail it also enforces: the global kill switch is off, the campaign is active, it is inside the campaign's sending window, and the campaign's daily cap isn't used up.
 
 Set `COMPLIANCE_SENDER_NAME` and `COMPLIANCE_POSTAL_ADDRESS` (see `.env.example`). Every outreach email then carries that identity, the address, an unsubscribe link, and RFC 8058 one-click `List-Unsubscribe` headers. Until both are set, outreach is **blocked, not sent with placeholders**. Set `APP_URL` to your public URL so the unsubscribe links work from a recipient's inbox. Unsubscribe links are signed with `AUTH_SECRET`; opening one only shows a confirmation, and the recipient must confirm. Inbound replies classified as unsubscribe also add a suppression entry (removable if the classifier was wrong).
 
@@ -134,10 +146,17 @@ Compliance requirements differ by country and change over time. This software pr
 ## Known gaps
 
 - Lead scores are stored without their reasoning (planned with the scoring rework).
-- No roles are enforced beyond a single admin (planned with the settings and administration work).
 - The durable workflows have been run end to end locally, but **not yet on Vercel itself**: schedule validity, `CRON_SECRET` delivery and the managed workflow runtime are verified only by the platform's docs until the first deploy.
 - 7 high-severity advisories remain in the auth, Prisma and nodemailer dependency chains (no safe in-range fix).
 
 ## Documentation
 
-`docs/architecture.md`, `docs/database-schema.md`, `docs/workflows.md`, `docs/agent-system.md`, `docs/research-api.md`, `docs/cost-and-providers.md`, and `docs/implementation-plan.md`. Note: some of these predate the outreach strategist, multi-inbox and job-runtime work and are being brought up to date.
+Start here:
+
+- [`docs/SETUP.md`](docs/SETUP.md): run it locally, with a safe sandbox for demos.
+- [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md): Vercel + Neon, migrations, what runs in the background.
+- [`docs/RUNBOOK.md`](docs/RUNBOOK.md): stop sending, handle a data request, read a health row, rotate keys, recover access.
+- [`docs/INTEGRITY.md`](docs/INTEGRITY.md): what the system will and won't claim, where each guarantee is enforced, and what is not verified.
+- [`docs/adr/`](docs/adr/README.md): the decisions that shaped it and what each costs.
+
+Older design documents: `docs/architecture.md`, `docs/database-schema.md`, `docs/workflows.md`, `docs/agent-system.md`, `docs/research-api.md`, `docs/cost-and-providers.md`, `docs/implementation-plan.md`. These predate the outreach campaigns, inbox, CRM, reports, health and administration work; where they disagree with the code or the documents above, the code and those documents win.

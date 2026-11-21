@@ -68,7 +68,7 @@ export const authConfig: NextAuthConfig = {
     // so every `session?.user` check in pages and routes fails closed.
     session: async ({ session, token }) => {
       const user = token.sub ? await db.user.findUnique({ where: { id: token.sub }, select: { role: true, disabledAt: true, sessionVersion: true } }) : null;
-      const verdict = checkSession(typeof token.sv === "number" ? token.sv : undefined, user);
+      const verdict = checkSession(typeof token.sv === "number" ? token.sv : undefined, user, token.role);
       // `user: undefined` must be explicit: server-side auth() merges the token's own user underneath whatever
       // this returns, so merely omitting `user` would leave a revoked session signed in.
       if (!verdict.ok || !token.sub) return { user: undefined, expires: session.expires } as unknown as typeof session;

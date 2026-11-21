@@ -49,20 +49,27 @@ describe("planUserChange", () => {
 
 describe("checkSession (what makes a session stale)", () => {
   const ok = { role: "MEMBER", disabledAt: null, sessionVersion: 3 };
+  const R = "MEMBER"; // the role claim stamped into the token at sign-in
   it("accepts a matching, active user and returns the DATABASE role", () => {
-    expect(checkSession(3, ok)).toEqual({ ok: true, role: "MEMBER" });
+    expect(checkSession(3, ok, R)).toEqual({ ok: true, role: "MEMBER" });
+    expect(checkSession(3, { ...ok, role: "VIEWER" }, "ADMIN")).toEqual({ ok: true, role: "VIEWER" }); // the token's claim is never trusted
   });
-  it("rejects a user who no longer exists", () => expect(checkSession(3, null)).toEqual({ ok: false, reason: "missing" }));
-  it("rejects a deactivated user", () => expect(checkSession(3, { ...ok, disabledAt: new Date() })).toEqual({ ok: false, reason: "disabled" }));
+  it("rejects a user who no longer exists", () => expect(checkSession(3, null, R)).toEqual({ ok: false, reason: "missing" }));
+  it("rejects a deactivated user", () => expect(checkSession(3, { ...ok, disabledAt: new Date() }, R)).toEqual({ ok: false, reason: "disabled" }));
   it("rejects a token from before the session version was bumped", () => {
-    expect(checkSession(2, ok)).toEqual({ ok: false, reason: "stale" });
-    expect(checkSession(4, ok)).toEqual({ ok: false, reason: "stale" });
+    expect(checkSession(2, ok, R)).toEqual({ ok: false, reason: "stale" });
+    expect(checkSession(4, ok, R)).toEqual({ ok: false, reason: "stale" });
   });
   it("treats a token with no version (issued before versioning) as version 0", () => {
-    expect(checkSession(undefined, { ...ok, sessionVersion: 0 })).toEqual({ ok: true, role: "MEMBER" });
-    expect(checkSession(undefined, ok)).toEqual({ ok: false, reason: "stale" });
+    expect(checkSession(undefined, { ...ok, sessionVersion: 0 }, R)).toEqual({ ok: true, role: "MEMBER" });
+    expect(checkSession(undefined, ok, R)).toEqual({ ok: false, reason: "stale" });
   });
   it("rejects an unknown role rather than defaulting to any access", () => {
-    expect(checkSession(3, { ...ok, role: "ROOT" })).toEqual({ ok: false, reason: "bad-role" });
+    expect(checkSession(3, { ...ok, role: "ROOT" }, R)).toEqual({ ok: false, reason: "bad-role" });
+  });
+  // Regression: a browser still signed in from before roles existed got a dashboard whose panels all failed
+  // ("Couldn't load the overview"), because pages accepted the old token while the request proxy refused it.
+  it("rejects a token issued before roles existed, so the person is sent to sign in again", () => {
+    for (const role of [undefined, null, "", 5]) expect(checkSession(0, { ...ok, sessionVersion: 0 }, role)).toEqual({ ok: false, reason: "legacy" });
   });
 });

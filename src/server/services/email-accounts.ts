@@ -59,6 +59,22 @@ export function toPublicAccount(account: {
   };
 }
 
+/**
+ * For anyone who is not an administrator (a Member, or a read-only visitor): the mailbox's host and username are
+ * the real sending address, so they are masked. Label, limits and usage stay visible. Administrators see everything
+ * except the password, which is never returned to anyone.
+ */
+export function maskAccountForNonAdmin<T extends ReturnType<typeof toPublicAccount>>(account: T): T {
+  return {
+    ...account,
+    smtpHost: "hidden",
+    smtpUser: "hidden",
+    smtpFrom: account.smtpFrom ? "hidden" : null,
+    imapHost: account.imapHost ? "hidden" : null,
+    imapUser: account.imapUser ? "hidden" : null,
+  };
+}
+
 export async function listEmailAccounts() {
   const accounts = await db.emailAccount.findMany({ orderBy: { createdAt: "asc" } });
   return accounts.map(toPublicAccount);

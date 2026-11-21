@@ -13,7 +13,7 @@ export default async function DashboardLayout({
   if (!session?.user) redirect("/login");
 
   return (
-    <Providers>
+    <Providers readOnly={session.user.role === "VIEWER"}>
       <div className="flex h-screen w-full">
         <Sidebar isAdmin={session.user.role === "ADMIN"} />
         <div className="flex flex-1 flex-col min-w-0">

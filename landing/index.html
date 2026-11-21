@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Vertixes Sales OS</title>
+    <meta name="description" content="An AI sales operating system that researches, scores and drafts, while a person approves every message. Tour every screen and try the sample-data demo." />
+    <meta name="theme-color" content="#15130f" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Vertixes Sales OS: from a list of strangers to a booked meeting" />
+    <meta property="og:description" content="Research, scoring, drafted outreach and a person approving every message. Tour the whole product and open the live sample-data demo." />
+    <meta property="og:image" content="https://vertixes-landing.vercel.app/shots/overview.webp" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%236fb8ae'/%3E%3Ctext x='16' y='22' font-family='sans-serif' font-size='18' font-weight='700' text-anchor='middle' fill='%230e1d1b'%3EV%3C/text%3E%3C/svg%3E" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Geist+Mono:wght@400;500&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+    <script>document.documentElement.classList.remove("no-js");</script>
+  </head>
+  <body>
+    <div id="preloader" role="status" aria-live="polite">
+      <div class="pre-inner">
+        <div class="pre-brand"><span class="mark">V</span> Vertixes Sales OS</div>
+        <div class="pre-count"><span id="preNum">000</span><small>%</small></div>
+        <div class="pre-bar"><i id="preBar"></i></div>
+        <p class="pre-note">Loading the sample-data tour</p>
+      </div>
+    </div>
+
+    <canvas id="gl" aria-hidden="true"></canvas>
+    <div class="vignette" aria-hidden="true"></div>
+    <div id="progress" aria-hidden="true"><i></i></div>
+
+    <header class="nav" id="nav">
+      <a class="brand" href="#top" aria-label="Vertixes Sales OS, back to top"><span class="mark">V</span><span>Vertixes</span></a>
+      <nav aria-label="Sections">
+        <a href="#pipeline">Pipeline</a>
+        <a href="#safeguards">Safeguards</a>
+        <a href="#features">Every screen</a>
+        <a href="#numbers">Numbers</a>
+        <a href="#honest">Honesty</a>
+      </nav>
+      <a class="btn btn-sm magnetic" href="https://vertixes-global-demo.vercel.app" target="_blank" rel="noopener">Open live demo <span aria-hidden="true">↗</span></a>
+    </header>
+
+    <main>
+      <!-- HERO -->
+      <section class="hero" id="top" aria-labelledby="h1">
+        <div class="hero-inner">
+          <p class="eyebrow reveal-up">Vertixes Sales &amp; Agency OS</p>
+          <h1 id="h1" class="display">
+            <span class="line"><span>From a list of</span></span>
+            <span class="line"><span>strangers to a</span></span>
+            <span class="line"><span><em>booked meeting.</em></span></span>
+          </h1>
+          <p class="lede reveal-up">An AI sales operating system that finds businesses, reads their websites, scores the opportunity and drafts the outreach, while <strong>a person approves every message</strong>.</p>
+          <div class="cta-row reveal-up">
+            <a class="btn btn-primary magnetic" href="https://vertixes-global-demo.vercel.app" target="_blank" rel="noopener">Open the live demo <span aria-hidden="true">↗</span></a>
+            <a class="btn btn-ghost magnetic" href="#pipeline">See how it works <span aria-hidden="true">↓</span></a>
+          </div>
+        </div>
+        <div class="hero-foot">
+          <p class="legend reveal-up"><span class="dot dot-gold"></span><span>Each dot is a <b>sample lead</b>. Most drop out along the way. The gold ones become deals.</span></p>
+          <p class="scroll-cue" aria-hidden="true"><span>Scroll</span><i></i></p>
+          <p class="sample-pill reveal-up"><span class="pulse"></span> Sample-data demo · nothing is ever sent</p>
+        </div>
+      </section>
+
+      <!-- PIPELINE -->
+      <section class="pipeline" id="pipeline" aria-labelledby="pipeline-h">
+        <div class="pipeline-head">
+          <p class="eyebrow">How the pipeline works</p>
+          <h2 id="pipeline-h" class="h2">Eleven stages. One tunnel. A person at the gate.</h2>
+          <p class="sub">Scroll to fly through it. Each stage shows the real screen it lives on, with sample data.</p>
+        </div>
+        <div class="pipeline-run" id="run">
+        <div class="pin" id="pin">
+          <ol class="rail" id="rail" aria-label="Pipeline stages"></ol>
+          <div class="stage-copy" id="stageCopy" aria-live="polite">
+            <p class="kicker"><span id="stNum">01</span><span class="slash">/</span><span id="stTotal">11</span><span class="sep"></span><span id="stPage"></span></p>
+            <h3 id="stTitle" class="h3"></h3>
+            <p id="stText" class="body"></p>
+            <ul id="stBullets" class="ticks"></ul>
+          </div>
+          <figure class="stage-shot" id="stageShot">
+            <div class="frame" id="stFrame"></div>
+            <figcaption><span class="sample-tag">Sample data</span> <span id="stCaption"></span></figcaption>
+          </figure>
+        </div>
+        </div>
+        <div class="stages-static" id="stagesStatic"></div>
+      </section>
+
+      <!-- SAFEGUARDS -->
+      <section class="gate" id="safeguards" aria-labelledby="gate-h">
+        <div class="gate-copy">
+          <p class="eyebrow" data-reveal>Safeguards</p>
+          <h2 id="gate-h" class="h2" data-reveal>Every email passes one gate.</h2>
+          <p class="body" data-reveal>Outreach, replies and follow-ups all leave through <b>SendGate</b>. Each rule below is checked, in this order, on every single message. Switch a safeguard off to see what the gate does.</p>
+          <div class="presets" data-reveal>
+            <button type="button" class="chip" data-preset="ok">Approved email</button>
+            <button type="button" class="chip" data-preset="noapproval">Not approved</button>
+            <button type="button" class="chip" data-preset="unsub">Recipient unsubscribed</button>
+            <button type="button" class="chip" data-preset="kill">Kill switch on</button>
+            <button type="button" class="chip" data-preset="demo">Demo record</button>
+          </div>
+          <p class="fine" data-reveal>A simplified model of the real rules. The real gate has the same order, and tests run it against every combination of its inputs.</p>
+        </div>
+        <div class="gate-panel" data-reveal>
+          <ul class="rules" id="rules"></ul>
+          <div class="verdict" id="verdict" role="status" aria-live="polite">
+            <div class="mail">
+              <span class="mail-to">To: <b>jo.bloggs@harbor-works.example</b></span>
+              <span class="mail-subj">A quick idea for Harbor Works Family Clinic</span>
+            </div>
+            <div class="stamp" id="stamp"><b id="stampMain">SENT</b><span id="stampWhy">All ten checks passed.</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SHOWCASE (horizontal) -->
+      <section class="showcase" id="showcase" aria-labelledby="show-h">
+        <div class="showcase-pin">
+          <div class="showcase-head">
+            <p class="eyebrow">Highlights</p>
+            <h2 id="show-h" class="h2">Six screens worth a longer look.</h2>
+          </div>
+          <div class="track" id="track"></div>
+        </div>
+      </section>
+
+      <!-- ATLAS -->
+      <section class="atlas" id="features" aria-labelledby="atlas-h">
+        <div class="atlas-head">
+          <p class="eyebrow" data-reveal>Every screen, explained</p>
+          <h2 id="atlas-h" class="h2" data-reveal>All 34 views, in plain language.</h2>
+          <p class="sub" data-reveal>Pick a group, then any card to see it large. Everything shown is sample data.</p>
+        </div>
+        <div class="tabs" id="tabs" role="tablist" aria-label="Screen groups"></div>
+        <div class="grid" id="grid"></div>
+      </section>
+
+      <!-- NUMBERS -->
+      <section class="numbers" id="numbers" aria-labelledby="num-h">
+        <p class="eyebrow" data-reveal>The numbers</p>
+        <h2 id="num-h" class="h2" data-reveal>What is in the sample, and what is true of the software.</h2>
+        <div class="num-cols">
+          <div>
+            <h3 class="h4" data-reveal>In the sample data <span class="tag">generated, fictional</span></h3>
+            <ul class="num-grid" id="sampleNums"></ul>
+          </div>
+          <div>
+            <h3 class="h4" data-reveal>About the software <span class="tag tag-real">measured</span></h3>
+            <ul class="fact-grid" id="factNums"></ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- HONEST -->
+      <section class="honest" id="honest" aria-labelledby="hon-h">
+        <p class="eyebrow" data-reveal>Honest by design</p>
+        <h2 id="hon-h" class="h2" data-reveal>What this page does not claim.</h2>
+        <div class="hon-grid" id="honGrid"></div>
+      </section>
+
+      <!-- STACK -->
+      <section class="stack" id="stack" aria-labelledby="stack-h">
+        <p class="eyebrow" data-reveal>Under the hood</p>
+        <h2 id="stack-h" class="h2" data-reveal>Built to be run, not just shown.</h2>
+        <div class="arch" data-reveal aria-hidden="true">
+          <svg viewBox="0 0 900 190" role="img" aria-label="Architecture: browser to application to services to database, with SendGate in front of outbound mail">
+            <defs><linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="#6fb8ae" stop-opacity=".0"/><stop offset=".5" stop-color="#6fb8ae"/><stop offset="1" stop-color="#6fb8ae" stop-opacity=".0"/></linearGradient></defs>
+            <g class="node"><rect x="10" y="60" width="150" height="70" rx="12"/><text x="85" y="101">Browser</text></g>
+            <g class="node"><rect x="215" y="60" width="170" height="70" rx="12"/><text x="300" y="95">Next.js app</text><text x="300" y="115" class="sm">pages · API · proxy</text></g>
+            <g class="node"><rect x="440" y="20" width="170" height="60" rx="12"/><text x="525" y="56">Services</text></g>
+            <g class="node"><rect x="440" y="110" width="170" height="60" rx="12"/><text x="525" y="146">Durable jobs</text></g>
+            <g class="node accent"><rect x="665" y="20" width="160" height="60" rx="12"/><text x="745" y="56">SendGate</text></g>
+            <g class="node"><rect x="665" y="110" width="160" height="60" rx="12"/><text x="745" y="146">PostgreSQL</text></g>
+            <path class="flow" d="M160 95 H215"/><path class="flow" d="M385 85 C415 85 415 50 440 50"/><path class="flow" d="M385 105 C415 105 415 140 440 140"/><path class="flow" d="M610 50 H665"/><path class="flow" d="M610 140 H665"/><path class="flow" d="M525 80 V110"/>
+          </svg>
+        </div>
+        <ul class="stack-grid" id="stackGrid"></ul>
+      </section>
+
+      <!-- CTA -->
+      <section class="cta" id="demo" aria-labelledby="cta-h">
+        <div class="cta-panel" data-reveal>
+          <p class="eyebrow">Try it yourself</p>
+          <h2 id="cta-h" class="h2">Open the live sample-data demo.</h2>
+          <p class="body">Sign in as a read-only visitor and click through all 34 screens with 3,000 sample leads. You can look at everything but change nothing, and the demo cannot send email.</p>
+          <dl class="creds">
+            <div><dt>Email</dt><dd><code id="credEmail">demo@vertixesglobal.com</code><button type="button" class="copy" data-copy="credEmail" aria-label="Copy email">Copy</button></dd></div>
+            <div><dt>Password</dt><dd><code id="credPass">Demo-e649e15d79a3a6</code><button type="button" class="copy" data-copy="credPass" aria-label="Copy password">Copy</button></dd></div>
+          </dl>
+          <div class="cta-row">
+            <a class="btn btn-primary btn-lg magnetic" href="https://vertixes-global-demo.vercel.app" target="_blank" rel="noopener">Open the live demo <span aria-hidden="true">↗</span></a>
+          </div>
+          <p class="fine">Visitor logins are read-only on a separate sample-data site. Nothing you do there reaches any real data.</p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div><span class="mark">V</span> Vertixes Sales &amp; Agency OS</div>
+      <p>A portfolio project. All demo companies and people are fictional.</p>
+      <a href="#top">Back to top ↑</a>
+    </footer>
+
+    <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-labelledby="lbTitle" hidden>
+      <div class="lb-card">
+        <button type="button" class="lb-close" id="lbClose" aria-label="Close">✕</button>
+        <img id="lbImg" alt="" />
+        <div class="lb-meta">
+          <p class="kicker"><span id="lbRoute"></span></p>
+          <h3 id="lbTitle" class="h3"></h3>
+          <p id="lbText" class="body"></p>
+          <p class="fine"><span class="sample-tag">Sample data</span> Fictional companies and people.</p>
+          <a class="btn btn-primary" href="https://vertixes-global-demo.vercel.app" target="_blank" rel="noopener">Open the live demo <span aria-hidden="true">↗</span></a>
+        </div>
+      </div>
+    </div>
+
+    <div class="cursor" id="cursor" aria-hidden="true"></div>
+    <noscript><p style="padding:2rem;color:#efe9dd">This page is best with JavaScript. The live demo is at https://vertixes-global-demo.vercel.app</p></noscript>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

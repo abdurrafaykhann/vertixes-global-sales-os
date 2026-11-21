@@ -1,0 +1,206 @@
+[
+  {
+    "slug": "overview",
+    "path": "/overview",
+    "bytes": 89510,
+    "text": "Overview Pipeline health, funnel, and today's priorities. TOTAL LEADS 3000 ACTIVE PIPELINE 2976 OPPORTUNITIES 420 New, last 7 days POSITIVE REPLIES 5 Last 7 days Needs your attention Most urgent first. 18 18 conversations escalated for "
+  },
+  {
+    "slug": "leads",
+    "path": "/leads",
+    "bytes": 99428,
+    "text": "Leads 3,000 leads · showing 50 Find leads Duplicates Upload CSV Add lead All statuses New Lead Qualified Researching Opportunity Outreach Replied Qualified Conversation Meeting Proposal Negotiation Won Lost All industries Professional Ser"
+  },
+  {
+    "slug": "lead-detail",
+    "path": "/leads/shw_ld_02976",
+    "bytes": 86020,
+    "text": "Leads Vantage Court Immigration Law Demo Legal Services · Toronto, CA vantage-court-immigration-law.example New Lead Qualified Researching Opportunity Outreach Replied Qualified Conversation Meeting Proposal Negotiation Won Lost LEAD SCOR"
+  },
+  {
+    "slug": "lead-detail-research",
+    "path": "/leads/shw_ld_02976",
+    "bytes": 95482,
+    "text": "Leads Vantage Court Immigration Law Demo Legal Services · Toronto, CA vantage-court-immigration-law.example New Lead Qualified Researching Opportunity Outreach Replied Qualified Conversation Meeting Proposal Negotiation Won Lost LEAD SCOR"
+  },
+  {
+    "slug": "lead-detail-crm",
+    "path": "/leads/shw_ld_02976",
+    "bytes": 118464,
+    "text": "Leads Vantage Court Immigration Law Demo Legal Services · Toronto, CA vantage-court-immigration-law.example New Lead Qualified Researching Opportunity Outreach Replied Qualified Conversation Meeting Proposal Negotiation Won Lost LEAD SCOR"
+  },
+  {
+    "slug": "campaigns",
+    "path": "/campaigns",
+    "bytes": 77922,
+    "text": "Campaigns Create a lead-discovery campaign by industry, location, and size. New campaign Target lead count Create campaign NAME INDUSTRY LOCATION STATUS DISCOVERY LEADS Mixed SMB: pilot batchDEMO Multiple Global COMPLETED — 375 / 375 Reta"
+  },
+  {
+    "slug": "opportunities",
+    "path": "/opportunities",
+    "bytes": 111220,
+    "text": "Opportunities Scored, tiered opportunities with matched solutions and sales strategy — a deterministic weighted score computed from research already on file, never a second AI opinion. All Very High High Medium Low COMPANY TOP PROBLEM PRI"
+  },
+  {
+    "slug": "research",
+    "path": "/research",
+    "bytes": 99810,
+    "text": "Research Business research reports, evidence, and confidence-scored problems across every researched lead. COMPANY SUMMARY PROBLEMS WEBSITE SCORE CONFIDENCE RESEARCHED Summit Point Civil Works Construction · Singapore, SG Summit Point Ci"
+  },
+  {
+    "slug": "outreach",
+    "path": "/outreach",
+    "bytes": 121442,
+    "text": "Outreach Pending-approval queue for AI-drafted messages, plus sent history. Every draft cites a real fact from research and passes a banned-phrase filter before it can reach approval. Prioritized prospects Ranked by opportunity score, ev"
+  },
+  {
+    "slug": "outreach-review",
+    "path": "/outreach",
+    "bytes": 108822,
+    "text": "Outreach Pending-approval queue for AI-drafted messages, plus sent history. Every draft cites a real fact from research and passes a banned-phrase filter before it can reach approval. Prioritized prospects Ranked by opportunity score, ev"
+  },
+  {
+    "slug": "outreach-campaigns",
+    "path": "/outreach/campaigns",
+    "bytes": 84894,
+    "text": "Outreach campaigns Sequences of emails to a chosen audience, with sending windows and daily caps. Every email is approved by a person before it goes, and a kill switch stops everything at once. New campaign Outbound email is allowed Cam"
+  },
+  {
+    "slug": "outreach-campaign",
+    "path": "/outreach/campaigns/shw_oc_1",
+    "bytes": 87478,
+    "text": "Q4 booking automation: clinics and studios Mon, Tue, Wed, Thu, Fri · 9:00-17:00 Europe/London · up to 40 a day Pause End campaign Outreach campaigns Outbound email is allowed Campaigns send only inside their windows and caps, and only w"
+  },
+  {
+    "slug": "followups",
+    "path": "/followups",
+    "bytes": 90884,
+    "text": "Follow-ups Follow-ups are drafted ahead of time and only go out after you approve that exact text (or the wording it is filled into). They stop on their own when someone replies, bounces, unsubscribes or books a meeting, and they send only"
+  },
+  {
+    "slug": "inbox",
+    "path": "/inbox",
+    "bytes": 65204,
+    "text": "Inbox Every message that arrives in your sending mailboxes: replies, bounces, auto-replies and anything we couldn't place. The app only reads your mailbox; it never marks, moves or deletes anything. Check now No mailbox has been checked "
+  },
+  {
+    "slug": "conversations",
+    "path": "/conversations",
+    "bytes": 103790,
+    "text": "Conversations Inbox with intent/sentiment classification and AI-recommended replies. Pricing questions, legal-topic replies, and low-confidence classifications are escalated rather than auto-sent. A request to stop is always honoured. Che"
+  },
+  {
+    "slug": "suppression",
+    "path": "/suppression",
+    "bytes": 74150,
+    "text": "Do-not-contact Addresses and whole domains that must never be emailed. SendGate checks this list on every message. Unsubscribes, permanent bounces and erasure requests are added here automatically. Add an address or domain Stopping mail "
+  },
+  {
+    "slug": "tasks",
+    "path": "/tasks",
+    "bytes": 49556,
+    "text": "Tasks Things to do on leads, with who is doing them and when. Add tasks from a lead's page. Mine Overdue Everyone's open tasks Done No open tasks Add a task from a lead's page to keep track of the next step."
+  },
+  {
+    "slug": "meetings",
+    "path": "/meetings",
+    "bytes": 108970,
+    "text": "Meetings Real Cal.com bookings and manually logged meetings — never a fabricated sync. Book a meeting Real Cal.com scheduling link — share it with a prospect, or open it to book directly. Open Cal.com booking page Bookings made through"
+  },
+  {
+    "slug": "pipeline",
+    "path": "/pipeline",
+    "bytes": 110356,
+    "text": "Pipeline Kanban-style view of the CRM pipeline, New Lead through Won/Lost — drag a card to change its status. NEW LEAD 420 Northwind Lane Courier Not scored Beacon Lane Recruitment Not scored Oakridge Freight Not scored Glenmore Court Ele"
+  },
+  {
+    "slug": "agents",
+    "path": "/agents",
+    "bytes": 125430,
+    "text": "Agent Inventory 5 agents — the AI products Vertixes Global sells. Add Agent CRM Automation Agent Operations ACTIVE Keeps the CRM up to date automatically — logging activity, updating pipeline stages, and flagging stale deals — without "
+  },
+  {
+    "slug": "case-studies",
+    "path": "/case-studies",
+    "bytes": 83958,
+    "text": "Case Studies Approved, citable case studies. The Sales Strategy and Outreach agents may only quote the claims recorded here — never invent results. New case study Related agents CRM Automation Agent AI Appointment Booking Agent AI Sales E"
+  },
+  {
+    "slug": "website-concepts",
+    "path": "/website-concepts",
+    "bytes": 52740,
+    "text": "Website Concepts Generated redesign/new-site concepts with private preview links, grounded in each lead's real research. No website concepts generated yet — start one from a lead's detail page."
+  },
+  {
+    "slug": "workflows",
+    "path": "/workflows",
+    "bytes": 100078,
+    "text": "Workflows Live status of every automated pipeline step (queued/running/completed/failed), whether run in-process or by n8n. COMPANY TYPE STATUS STAGE PROGRESS EXECUTOR STARTED Dunmore Contractors COMPANY RESEARCH COMPLETED Research comple"
+  },
+  {
+    "slug": "activity",
+    "path": "/activity",
+    "bytes": 125784,
+    "text": "Activity Global feed of everything the system and its agents have done. All types Campaign created Lead discovered Lead added Lead imported Lead qualified Status changed Research started Research completed Research failed Opportunity iden"
+  },
+  {
+    "slug": "jobs",
+    "path": "/jobs",
+    "bytes": 80286,
+    "text": "Background Jobs Bulk actions from the AI Assistant or Command Center (Research, Qualify, or the full pipeline) run here, one lead at a time, entirely on the server — they keep going even if you close this tab or your laptop. Refresh any ti"
+  },
+  {
+    "slug": "assistant",
+    "path": "/assistant",
+    "bytes": 68732,
+    "text": "AI Assistant Type an instruction or attach a CSV. It only ever runs actions this app already exposes elsewhere (Research, Qualify, Delete, or the full pipeline), always shows you the exact lead list first, and never sends an email without "
+  },
+  {
+    "slug": "reports",
+    "path": "/reports?preset=30d",
+    "bytes": 75022,
+    "text": "Reports Every figure is counted from the records in the app for 2026-10-23 to 2026-11-21 (UTC). Where the data to answer something doesn't exist, you'll see a dash, never a guess. Last 7 days Last 30 days Last 90 days This year From To Ap"
+  },
+  {
+    "slug": "analytics",
+    "path": "/analytics",
+    "bytes": 68646,
+    "text": "Analytics Funnel, reply-rate, agent performance, and revenue analytics — computed live from real CRM data. REPLY RATE 48% 100 replied / 210 sent MEETING RATE 52% 52 reached meeting+ / 100 replied CLOSE RATE 38% 9 won / 24 decided Funnel N"
+  },
+  {
+    "slug": "integrations",
+    "path": "/integrations",
+    "bytes": 100078,
+    "text": "Integrations health What the app depends on and whether it is working right now. Checks log in and connect but never send mail or spend AI quota. Status One failed check shows as degraded; three in a row shows as down. A single success c"
+  },
+  {
+    "slug": "settings",
+    "path": "/settings",
+    "bytes": 110856,
+    "text": "Settings Provider configuration status. Secrets are never shown here — set them as environment variables and this page reflects reality. INTEGRATION TYPE ENV VARS REQUIRED FROM COST STATUS Ollama (local, free) AI OLLAMA_BASE_URL (optional"
+  },
+  {
+    "slug": "admin-users",
+    "path": "/admin/users",
+    "bytes": 85254,
+    "text": "Users Administrators manage people, secrets and settings. Members do the day-to-day work. Viewers can look but not change anything. People with access Changing someone's role, deactivating them or resetting their password signs them out "
+  },
+  {
+    "slug": "admin-audit",
+    "path": "/admin/audit",
+    "bytes": 61480,
+    "text": "Audit log Every approval, send and administrative change, newest first. Entries record who did what and to which record, never passwords or message contents. Times are UTC. Action contains Record type All User From To Filter Entries Show"
+  },
+  {
+    "slug": "admin-data",
+    "path": "/admin/data?q=harbor",
+    "bytes": 93860,
+    "text": "Data requests Handle a request from a company or person to see or remove what you hold about them. Find the company by name, website or any contact's email address. Company name, website or contact email Search Export or erase Export giv"
+  },
+  {
+    "slug": "about-demo",
+    "path": "/about-demo",
+    "bytes": 85764,
+    "text": "About this demo A tour of what the system looks like with a lot of data in it. Please read what is real and what is not. Everything here is sample data Generated by a script so the screens can be seen at scale. Every company and person "
+  }
+]

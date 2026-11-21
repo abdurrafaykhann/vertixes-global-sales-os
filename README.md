@@ -2,7 +2,12 @@
 
 A B2B sales operating system for an AI-automation agency: it discovers local businesses, researches their websites, scores the opportunity, drafts evidence-grounded outreach for **human approval**, reads and classifies replies, and tracks everything in a CRM.
 
-> **Status: active development on the `portfolio-v2` branch.** The core pipeline works end to end; several areas are being hardened. [What works today](#what-works-today) and [known gaps](#known-gaps) below are deliberately candid.
+> **Status: a portfolio project, feature-complete through its thirteenth milestone.** The core pipeline works end to end. [What works today](#what-works-today) and [known gaps](#known-gaps) below are deliberately candid.
+
+**See it running**
+
+- **Live sample-data demo:** https://vertixes-global-demo.vercel.app (read-only visitor login: `demo@vertixesglobal.com` / `Demo-e649e15d79a3a6`). Every company and person in it is fictional, and the demo cannot send email.
+- **Tour of every screen:** https://vertixes-landing.vercel.app (source in [`landing/`](landing/README.md)).
 
 ## What it does
 

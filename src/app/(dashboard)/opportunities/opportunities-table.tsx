@@ -3,6 +3,7 @@
 import { Fragment, useEffect, useState } from "react";
 import Link from "next/link";
 import type { OpportunityRow } from "./opportunity-type";
+import { PAGE_STEP, ShowMore } from "@/components/ui/show-more";
 
 const TIER_STYLES: Record<string, string> = {
   VERY_HIGH: "bg-success/10 text-success",
@@ -34,6 +35,7 @@ export function OpportunitiesTable() {
   const [loading, setLoading] = useState(true);
   const [tierFilter, setTierFilter] = useState<(typeof TIERS)[number]>("ALL");
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [shown, setShown] = useState(PAGE_STEP);
 
   useEffect(() => {
     fetch("/api/opportunities")
@@ -86,7 +88,7 @@ export function OpportunitiesTable() {
             </tr>
           </thead>
           <tbody>
-            {filtered.map((o) => (
+            {filtered.slice(0, shown).map((o) => (
               <Fragment key={o.id}>
                 <tr className="border-t border-border">
                   <td className="px-4 py-3">
@@ -169,6 +171,7 @@ export function OpportunitiesTable() {
             ))}
           </tbody>
         </table>
+        <ShowMore total={filtered.length} shown={shown} onMore={() => setShown((n) => n + PAGE_STEP * 2)} />
       </div>
     </div>
   );

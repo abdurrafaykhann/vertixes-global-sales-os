@@ -3,10 +3,12 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import type { ResearchReportListRow } from "./research-type";
+import { PAGE_STEP, ShowMore } from "@/components/ui/show-more";
 
 export function ResearchTable() {
   const [reports, setReports] = useState<ResearchReportListRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [shown, setShown] = useState(PAGE_STEP);
 
   useEffect(() => {
     fetch("/api/research/reports")
@@ -39,7 +41,7 @@ export function ResearchTable() {
           </tr>
         </thead>
         <tbody>
-          {reports.map((r) => {
+          {reports.slice(0, shown).map((r) => {
             const leadId = r.company.leads[0]?.id;
             return (
               <tr key={r.id} className="border-t border-border hover:bg-surface/60">
@@ -69,6 +71,7 @@ export function ResearchTable() {
           })}
         </tbody>
       </table>
+      <ShowMore total={reports.length} shown={shown} onMore={() => setShown((n) => n + PAGE_STEP * 2)} />
     </div>
   );
 }

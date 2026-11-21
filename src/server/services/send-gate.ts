@@ -13,6 +13,7 @@ import {
 import { checkSuppressed, type SuppressionMatch } from "./suppression";
 import { loadCampaignFacts, loadDefaultWindowFacts } from "./outreach-campaigns/gate-facts";
 import { isKillSwitchOn } from "./outreach-campaigns/kill-switch";
+import { isDemoSite } from "@/lib/demo-mode";
 
 /**
  * SendGate — the single choke point every outbound email passes through (audit F-01,
@@ -23,6 +24,8 @@ import { isKillSwitchOn } from "./outreach-campaigns/kill-switch";
  *
  * Rules, in the order they are evaluated:
  *   1. INVALID_RECIPIENT              the address is not a syntactically valid email
+ *      DEMO_SITE                     this deployment is the sample-data demo site (DEMO_MODE=true): it never
+ *                                     sends any email, of any kind, to anyone
  *      DEMO_RECORD                   the company is seeded demo data: it is NEVER emailed, for any kind of mail,
  *                                     even if a person approved the message (demo contacts must not be able to
  *                                     reach a real inbox by accident)
@@ -47,6 +50,7 @@ export type SendKind = "OUTREACH" | "REPLY" | "FOLLOWUP";
 export type BlockCode =
   | "INVALID_RECIPIENT"
   | "DEMO_RECORD"
+  | "DEMO_SITE"
   | "SUPPRESSED"
   | "COMPANY_UNSUBSCRIBED"
   | "NOT_APPROVED"
@@ -72,6 +76,8 @@ export interface GateFacts {
   /** A signed-in human explicitly approved THIS message. */
   hasHumanApproval: boolean;
   complianceConfigured: boolean;
+  /** This deployment is the sample-data demo site. Absent = it is not. */
+  demoSite?: boolean;
   /** The message is addressed to a company flagged as demo data. Absent = not demo. */
   demoRecord?: boolean;
   /** The global outbound kill switch is on. Absent = off. */
@@ -85,6 +91,9 @@ export type GateDecision = { allowed: true } | { allowed: false; code: BlockCode
 export function decideSend(f: GateFacts): GateDecision {
   if (!f.recipientValid) {
     return { allowed: false, code: "INVALID_RECIPIENT", reason: "The recipient is not a valid email address." };
+  }
+  if (f.demoSite) {
+    return { allowed: false, code: "DEMO_SITE", reason: "Blocked: this is the sample-data demo site, which never sends email." };
   }
   if (f.demoRecord) {
     return { allowed: false, code: "DEMO_RECORD", reason: "Blocked: this is demo data, which is never emailed. Use a real lead to send." };
@@ -210,6 +219,7 @@ export async function evaluateGate(req: GateRequest): Promise<GateDecision> {
     suppression,
     companyUnsubscribed,
     demoRecord,
+    demoSite: isDemoSite(),
     hasHumanApproval: Boolean(req.approvedByUserId),
     complianceConfigured: isComplianceConfigured(getComplianceConfig()),
     killSwitch,

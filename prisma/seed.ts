@@ -527,7 +527,9 @@ async function seedAgents() {
 
 async function main() {
   await seedAdmin();
-  await seedCrmDemoData();
+  // SEED_SCOPE=reference seeds only the admin, agent inventory and case studies (used by the sample-data
+  // showcase, which brings its own, much larger, clearly labelled data set).
+  if (process.env.SEED_SCOPE !== "reference") await seedCrmDemoData();
   await seedAgents();
 }
 

@@ -184,3 +184,13 @@ describe("nothing but the gate can send mail", () => {
     expect(offenders).toEqual([]);
   });
 });
+
+describe("the demo site never sends", () => {
+  it.each<SendKind>(["OUTREACH", "REPLY", "FOLLOWUP"])("blocks %s on the demo site even when approved, compliant and unsuppressed", (kind) => {
+    expect(blockedCode(ok(kind, { demoSite: true }))).toBe("DEMO_SITE");
+  });
+  it("is off unless the facts say so", () => {
+    expect(decideSend(ok("OUTREACH", { demoSite: false })).allowed).toBe(true);
+    expect(decideSend(ok("OUTREACH")).allowed).toBe(true);
+  });
+});

@@ -5,6 +5,7 @@ import Link from "next/link";
 import type { OutreachRow } from "./outreach-type";
 import { OutreachReviewPanel } from "@/components/outreach/outreach-review-panel";
 import { OutreachQueuePanel } from "./outreach-queue-panel";
+import { PAGE_STEP, ShowMore } from "@/components/ui/show-more";
 
 const STATUS_LABELS: Record<string, string> = {
   DRAFTING: "Drafting...",
@@ -29,6 +30,7 @@ const STATUSES = ["ALL", "PENDING_APPROVAL", "APPROVED", "SENT", "REJECTED", "FA
 export function OutreachTable() {
   const [outreach, setOutreach] = useState<OutreachRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [shown, setShown] = useState(PAGE_STEP);
   const [statusFilter, setStatusFilter] = useState<(typeof STATUSES)[number]>("PENDING_APPROVAL");
   const [expanded, setExpanded] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -153,7 +155,7 @@ export function OutreachTable() {
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((o) => (
+                {filtered.slice(0, shown).map((o) => (
                   <Fragment key={o.id}>
                     <tr className="border-t border-border">
                       <td className="px-4 py-3">
@@ -297,6 +299,7 @@ export function OutreachTable() {
                 ))}
               </tbody>
             </table>
+            <ShowMore total={filtered.length} shown={shown} onMore={() => setShown((n) => n + PAGE_STEP * 2)} />
           </div>
         </div>
       )}

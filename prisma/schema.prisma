@@ -1124,6 +1124,9 @@ enum ReplyIntent {
   OUT_OF_OFFICE
   UNSUBSCRIBE
   UNKNOWN
+  // Set by the inbox (M7) from message structure, never guessed by the classifier.
+  BOUNCE
+  AUTO_REPLY
 }
 
 enum MessageSentiment {
@@ -1188,6 +1191,8 @@ model Message {
   receivedAt          DateTime?
   sentAt              DateTime?
   createdAt           DateTime          @default(now())
+
+  feedback DraftFeedback[]
 
   @@index([conversationId, createdAt])
 }
@@ -1327,6 +1332,8 @@ enum FactMethod {
   PROVIDER_DATA
   WEBSITE_SCRAPE
   AI_INFERRED
+  // Stated by a person in an inbound reply (e.g. a referral), not independently checked.
+  INBOUND_REPLY
 }
 
 // Where a single field of a single record came from. Latest state per (entity, field).
@@ -1521,4 +1528,46 @@ model MailMessage {
   @@index([threadId])
   @@index([outreachId])
   @@index([processedAt])
+}
+
+// ---------------------------------------------------------------------
+// Reply intelligence (M8)
+// ---------------------------------------------------------------------
+
+enum DraftAction {
+  ACCEPTED
+  EDITED
+  REJECTED
+}
+
+// What a person did with each AI-drafted reply: the feedback signal for judging (and later improving) drafts.
+model DraftFeedback {
+  id           String       @id @default(cuid())
+  // The inbound message the draft answered.
+  messageId    String
+  message      Message      @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  intent       ReplyIntent?
+  action       DraftAction
+  originalBody String
+  // What was actually sent, when it differs from the draft.
+  finalBody    String?
+  reason       String?
+  userId       String?
+  createdAt    DateTime     @default(now())
+
+  @@index([action, createdAt])
+  @@index([messageId])
+}
+
+// One run of an evaluation against the labelled golden set, kept so quality can be tracked over time.
+model EvalRun {
+  id        String   @id @default(cuid())
+  kind      String
+  model     String?
+  total     Int
+  metrics   Json
+  passed    Boolean
+  createdAt DateTime @default(now())
+
+  @@index([kind, createdAt])
 }

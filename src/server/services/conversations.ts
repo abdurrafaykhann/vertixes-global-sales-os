@@ -10,6 +10,9 @@ import { audit } from "./audit";
 import { sendViaGate } from "./send-gate";
 import { addSuppression } from "./suppression";
 import { buildReplyHeaders, normalizeMessageId } from "./inbox/threading";
+import { decideReply, extractReferrals, withBookingLink } from "./reply-rules";
+import { getCalBookingUrl } from "./cal-integration";
+import { recordFact } from "./provenance";
 import { checkOutreachQuality } from "./outreach-quality";
 import {
   replyClassificationResultSchema,
@@ -44,7 +47,7 @@ async function stopFollowUpsForOutreach(outreachId: string, reason: string) {
   }
 }
 
-async function classifyReply(body: string, subject: string | null, companyName: string) {
+export async function classifyReply(body: string, subject: string | null, companyName: string) {
   const ai = await getAIProvider();
   const systemPrompt = [
     "You classify an inbound email reply from a sales prospect. Choose exactly one intent from the",
@@ -108,24 +111,6 @@ async function draftResponse(
   return res.parsed!.recommendedResponse;
 }
 
-function matchesLegalKeyword(text: string, keywords: string[]): string | null {
-  const lower = text.toLowerCase();
-  return keywords.find((k) => lower.includes(k.toLowerCase())) ?? null;
-}
-
-// Deterministic backstop, not a replacement for the prompt instruction
-// above — a classifier can still miss a pricing question mixed in with
-// other content (observed in testing: a reply reading mostly as
-// "interested" but asking "what's the pricing?" got classified as
-// INTERESTED). Escalation for pricing is a hard requirement, so it
-// can't rely on the model alone.
-const PRICE_KEYWORDS = ["price", "pricing", "cost", "quote", "how much", "budget", "rate card"];
-
-function mentionsPricing(text: string): boolean {
-  const lower = text.toLowerCase();
-  return PRICE_KEYWORDS.some((k) => lower.includes(k));
-}
-
 export interface ReplyDeps {
   classify: typeof classifyReply;
   draft: typeof draftResponse;
@@ -179,11 +164,19 @@ export async function processHumanReply(input: InboundReplyInput, deps: ReplyDep
   }
 
   const classification = await deps.classify(input.body, input.subject, contactName);
-  const legalHit = matchesLegalKeyword(input.body, settings.legalKeywords);
-  const priceMentioned = classification.intent === "PRICE" || mentionsPricing(input.body);
-  const mustEscalate = classification.confidence < settings.escalationConfidenceThreshold || priceMentioned || Boolean(legalHit);
+  const decision = decideReply({
+    intent: classification.intent,
+    confidence: classification.confidence,
+    body: input.body,
+    legalKeywords: settings.legalKeywords,
+    confidenceThreshold: settings.escalationConfidenceThreshold,
+  });
+  // The wording may override the classifier (a clear request to stop is always honoured).
+  const intent = decision.intent;
 
-  const recommendedResponse = classification.intent === "UNSUBSCRIBE" ? null : await deps.draft(outreach.companyId, contactName, input.body, classification.intent);
+  // A request to stop is never answered. For a meeting/demo request the real booking link is added.
+  const draft = decision.unsubscribe ? null : await deps.draft(outreach.companyId, contactName, input.body, intent);
+  const recommendedResponse = draft ? withBookingLink(draft, intent, getCalBookingUrl()) : null;
 
   await db.message.create({
     data: {
@@ -193,7 +186,7 @@ export async function processHumanReply(input: InboundReplyInput, deps: ReplyDep
       body: input.body,
       fromEmail: input.fromEmail,
       externalMessageId: input.rawMessageId,
-      intent: classification.intent,
+      intent,
       sentiment: classification.sentiment,
       confidence: classification.confidence,
       recommendedResponse,
@@ -205,36 +198,42 @@ export async function processHumanReply(input: InboundReplyInput, deps: ReplyDep
     companyId: outreach.companyId,
     leadId: outreach.leadId,
     type: "REPLY_RECEIVED",
-    message: `Reply received from ${contactName} (${classification.intent}, ${classification.confidence}% confidence).`,
+    message: `Reply received from ${contactName} (${intent}, ${classification.confidence}% confidence)${decision.overriddenBy ? ` — the wording asks us to stop (${decision.overriddenBy})` : ""}.`,
   });
 
   let escalated = false;
-  if (classification.intent === "UNSUBSCRIBE") {
+  if (decision.unsubscribe) {
     await db.conversation.update({ where: { id: conversation.id }, data: { status: "UNSUBSCRIBED" } });
     await stopFollowUpsForOutreach(outreach.id, "Contact unsubscribed — never re-contacted.");
-    // Address-level do-not-contact entry, enforced by SendGate (audit F-05). The reply was AI-classified,
-    // so a mistaken entry can be removed from the suppression list by a person.
+    // Address-level do-not-contact entry, enforced by SendGate (audit F-05). A mistaken entry can be removed
+    // from the suppression list by a person.
     await addSuppression({
       email: input.fromEmail,
       reason: "UNSUBSCRIBED",
-      source: "reply-classified",
-      note: `Inbound reply classified UNSUBSCRIBE (${classification.confidence}% confidence).`,
+      source: decision.overriddenBy ? "reply-wording" : "reply-classified",
+      note: decision.overriddenBy
+        ? `Inbound reply asks us to stop (${decision.overriddenBy}); the classifier said ${classification.intent}.`
+        : `Inbound reply classified UNSUBSCRIBE (${classification.confidence}% confidence).`,
     }).catch((err) => console.error("[suppression] could not record unsubscribe:", err instanceof Error ? err.message : err));
-  } else if (mustEscalate) {
-    const reason = legalHit
-      ? `Legal-topic keyword matched: "${legalHit}".`
-      : priceMentioned
-        ? "Pricing question — requires human judgment."
-        : `Low classification confidence (${classification.confidence}%).`;
-    await db.conversation.update({ where: { id: conversation.id }, data: { status: "ESCALATED", escalationReason: reason, escalatedAt: new Date() } });
+  }
+
+  if (decision.escalate) {
+    // The stop (if any) is already honoured above; escalation here makes sure a person sees it too, e.g. a
+    // legal threat that comes with a request to stop. It never reopens a conversation that was unsubscribed.
+    await db.conversation.update({
+      where: { id: conversation.id },
+      data: decision.unsubscribe
+        ? { escalationReason: decision.escalationReason, escalatedAt: new Date() }
+        : { status: "ESCALATED", escalationReason: decision.escalationReason, escalatedAt: new Date() },
+    });
     await logActivity({
       companyId: outreach.companyId,
       leadId: outreach.leadId,
       type: "CONVERSATION_ESCALATED",
-      message: `Conversation escalated for ${contactName}: ${reason}`,
+      message: `Conversation escalated for ${contactName}: ${decision.escalationReason}`,
     });
     escalated = true;
-  } else {
+  } else if (!decision.unsubscribe) {
     await logActivity({
       companyId: outreach.companyId,
       leadId: outreach.leadId,
@@ -242,6 +241,8 @@ export async function processHumanReply(input: InboundReplyInput, deps: ReplyDep
       message: `Recommended response drafted for ${contactName} — pending human approval.`,
     });
   }
+
+  if (intent === "REFERRAL") await recordReferrals({ outreach, fromEmail: input.fromEmail, contactName, body: input.body, receivedAt: input.receivedAt });
 
   // A real reply is the real "stop on reply" signal: always stop remaining follow-ups for this outreach.
   await stopFollowUpsForOutreach(outreach.id, "A reply was received.");
@@ -347,6 +348,13 @@ export async function approveAndSendResponse(messageId: string, userId: string, 
     },
   });
 
+  // Feedback signal: did a person send the draft as written, or change it first?
+  const original = inboundMessage.recommendedResponse ?? "";
+  const edited = overrideBody !== undefined && overrideBody.trim() !== original.trim();
+  await db.draftFeedback.create({
+    data: { messageId: inboundMessage.id, intent: inboundMessage.intent, action: edited ? "EDITED" : "ACCEPTED", originalBody: original, finalBody: edited ? body : null, userId },
+  });
+
   if (accountId) await recordAccountSend(accountId);
   else await recordDailySendUsage(1);
   await logActivity({
@@ -385,4 +393,59 @@ export function listConversations() {
       messages: { orderBy: { createdAt: "asc" } },
     },
   });
+}
+
+/** Owner addresses we send from, so a referral never "discovers" our own mailbox. */
+async function ownAddresses(): Promise<string[]> {
+  const accounts = await db.emailAccount.findMany({ select: { smtpFrom: true, smtpUser: true } });
+  const raw = [process.env.SMTP_FROM, process.env.SMTP_USER, process.env.IMAP_USER, ...accounts.flatMap((a) => [a.smtpFrom, a.smtpUser])];
+  return raw.flatMap((r) => (r ? [...r.matchAll(/[a-z0-9._%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+/gi)].map((m) => m[0].toLowerCase()) : []));
+}
+
+/**
+ * Someone replied "talk to Sam, sam@x.com": record Sam as a contact, marked as stated in a reply and unverified,
+ * with who referred them. Only addresses literally written in the reply are used, and nothing is sent: reaching
+ * out to the new contact is still an outreach a person has to approve.
+ */
+async function recordReferrals(args: {
+  outreach: { id: string; companyId: string; leadId: string };
+  fromEmail: string;
+  contactName: string;
+  body: string;
+  receivedAt: Date;
+}) {
+  const { outreach } = args;
+  const known = (await db.contact.findMany({ where: { companyId: outreach.companyId }, select: { email: true } })).map((c) => c.email).filter((e): e is string => Boolean(e));
+  const referrals = extractReferrals(args.body, { senderEmail: args.fromEmail, ownEmails: await ownAddresses(), knownEmails: known });
+  for (const r of referrals) {
+    const contact = await db.contact.create({ data: { companyId: outreach.companyId, name: r.name ?? "Referred contact", email: r.email } });
+    await recordFact({
+      entityType: "Contact",
+      entityId: contact.id,
+      field: "email",
+      value: r.email,
+      method: "INBOUND_REPLY",
+      status: "UNVERIFIED",
+      sourceName: `reply from ${args.contactName}`,
+      note: `Referred by ${args.contactName} (${args.fromEmail}) in a reply received ${args.receivedAt.toISOString().slice(0, 10)} (outreach ${outreach.id}).`,
+    });
+    await logActivity({
+      companyId: outreach.companyId,
+      leadId: outreach.leadId,
+      type: "NOTE",
+      message: `${args.contactName} referred us to ${r.name ?? r.email}. They were added as an unverified contact; nothing has been sent to them.`,
+    });
+  }
+}
+
+/** A person decided not to send an AI-drafted reply. Recorded as feedback; the draft is cleared. */
+export async function rejectResponse(messageId: string, userId: string, reason?: string) {
+  const message = await db.message.findUnique({ where: { id: messageId } });
+  if (!message || message.direction !== "INBOUND") throw new Error("Message not found");
+  if (!message.recommendedResponse) throw new Error("There is no drafted response to dismiss.");
+  await db.draftFeedback.create({
+    data: { messageId, intent: message.intent, action: "REJECTED", originalBody: message.recommendedResponse, reason: reason?.trim() || null, userId },
+  });
+  await db.message.update({ where: { id: messageId }, data: { recommendedResponse: null } });
+  await audit({ actor: "USER", userId, action: "reply.dismiss_draft", entityType: "Message", entityId: messageId, detail: { reason: reason ?? null } });
 }

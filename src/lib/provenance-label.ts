@@ -6,7 +6,7 @@ export type FactTone = "verified" | "unverified" | "unavailable" | "unknown";
 
 export interface FactLike {
   status: "VERIFIED" | "UNVERIFIED" | "UNAVAILABLE";
-  method: "USER_ENTERED" | "CSV_IMPORT" | "PROVIDER_DATA" | "WEBSITE_SCRAPE" | "AI_INFERRED";
+  method: "USER_ENTERED" | "CSV_IMPORT" | "PROVIDER_DATA" | "WEBSITE_SCRAPE" | "AI_INFERRED" | "INBOUND_REPLY";
   sourceUrl: string | null;
   sourceName: string | null;
 }
@@ -23,6 +23,7 @@ const METHOD_LABEL: Record<FactLike["method"], string> = {
   PROVIDER_DATA: "from discovery provider",
   WEBSITE_SCRAPE: "from company website",
   AI_INFERRED: "AI-inferred",
+  INBOUND_REPLY: "stated in a reply",
 };
 
 /** Only http(s) URLs are ever rendered as links. */

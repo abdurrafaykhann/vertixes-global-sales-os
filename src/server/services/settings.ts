@@ -254,6 +254,10 @@ export const DEFAULT_LEGAL_KEYWORDS = [
   "contract terms",
   "breach",
   "cease and desist",
+  "solicitor",
+  "gdpr",
+  "data protection",
+  "subject access",
 ];
 
 const ESCALATION_THRESHOLD_KEY = "conversation.escalationConfidenceThreshold";

@@ -74,6 +74,24 @@ export function ConversationsTable() {
     load();
   }
 
+  async function dismissResponse(messageId: string) {
+    const reason = window.prompt("Why dismiss this draft? (optional)");
+    if (reason === null) return;
+    setBusyId(messageId);
+    const res = await fetch(`/api/conversations/messages/${messageId}/reject`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reason }),
+    });
+    setBusyId(null);
+    if (!res.ok) {
+      const data = await res.json().catch(() => null);
+      window.alert(data?.error ?? "Could not dismiss the draft.");
+      return;
+    }
+    load();
+  }
+
   async function resolve(id: string) {
     setBusyId(id);
     await fetch(`/api/conversations/${id}/resolve`, { method: "POST" });
@@ -204,6 +222,13 @@ export function ConversationsTable() {
                                       className="mt-2 rounded-md bg-success text-success-foreground text-xs font-medium px-3 py-1.5 disabled:opacity-60"
                                     >
                                       {busyId === m.id ? "Sending..." : "Approve & Send"}
+                                    </button>
+                                    <button
+                                      onClick={() => dismissResponse(m.id)}
+                                      disabled={busyId === m.id}
+                                      className="mt-2 ml-2 rounded-md border border-border-strong text-xs font-medium px-3 py-1.5 text-muted disabled:opacity-60"
+                                    >
+                                      Dismiss draft
                                     </button>
                                   </div>
                                 )}

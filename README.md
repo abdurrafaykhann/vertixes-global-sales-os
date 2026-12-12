@@ -1,5 +1,7 @@
 # Vertixes AI Sales & Agency OS
 
+Built by **Abdul Rafay Khan**, AI Engineer: [portfolio](https://abdul-rafay-khan-portfolio-plum.vercel.app) · [case study](https://abdul-rafay-khan-portfolio-plum.vercel.app/work/vertixes-sales-os)
+
 A B2B sales operating system for an AI-automation agency: it discovers local businesses, researches their websites, scores the opportunity, drafts evidence-grounded outreach for **human approval**, reads and classifies replies, and tracks everything in a CRM.
 
 > **Status: a portfolio project, feature-complete through its thirteenth milestone.** The core pipeline works end to end. [What works today](#what-works-today) and [known gaps](#known-gaps) below are deliberately candid.
